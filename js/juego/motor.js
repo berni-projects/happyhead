@@ -42,7 +42,7 @@ const Juego = (() => {
     escena.add(sol, sol.target);
     linterna = new T.SpotLight(0xfff1d8, 2.2, 45, .5, .55, 1.3);
     linterna.position.set(.2, -.15, 0); linterna.target.position.set(0, 0, -5);
-    linterna.castShadow = true; linterna.shadow.mapSize.set(1024, 1024); linterna.shadow.bias = -.001;
+    linterna.castShadow = true; linterna.shadow.needsUpdate = true; linterna.shadow.mapSize.set(1024, 1024); linterna.shadow.bias = -.001;
     camara.add(linterna, linterna.target);
     fogonazo = new T.PointLight(0xffb050, 0, 18, 1.6); camara.add(fogonazo); fogonazo.position.set(.1, -.1, -1);
 
@@ -89,19 +89,59 @@ const Juego = (() => {
     for (const k of ['cortinaAzul', 'cortinaBronce', 'cortinaPiedra', 'cortinaVerde']) Mundo.MAT[k].emissiveIntensity = a.noche * 1.2;
   }
 
-  const CALIDAD = [{ px: .65, sombra: 0, radio: 140, bloom: false, smaa: false }, { px: .85, sombra: 1024, radio: 180, bloom: true, smaa: true }, { px: 1, sombra: 2048, radio: 230, bloom: true, smaa: true }];
-  let cal = CALIDAD[2];
+  // px: resolución; radio: ciudad dibujada; vista: hasta dónde se ven los infectados; gente: cuántos hay
+  const CALIDAD = [
+    { n: 'Mínima', px: .5, sombra: 0, radio: 110, vista: 45, gente: .45, detalle: 6, oclusion: 0, bloom: false, smaa: false, fuegos: 2 },
+    { n: 'Baja', px: .65, sombra: 0, radio: 140, vista: 65, gente: .65, detalle: 9, oclusion: 0, bloom: false, smaa: false, fuegos: 2 },
+    { n: 'Media', px: .85, sombra: 1024, radio: 180, vista: 100, gente: .85, detalle: 9, oclusion: 1, bloom: true, smaa: true, fuegos: 5 },
+    { n: 'Alta', px: 1, sombra: 2048, radio: 230, vista: 161, gente: 1, detalle: 16, oclusion: 2, bloom: true, smaa: true, fuegos: 5 },
+  ];
+  let cal = CALIDAD[3], nivel = 3, tope = 3;
+  let ajustes = { sangre: true, temblor: true, calidad: 'Alta', auto: true, fps: false };
   function ajustar(o) {
-    cal = CALIDAD[o.calidad === 'Baja' ? 0 : o.calidad === 'Media' ? 1 : 2];
+    const antesTope = tope, antesAuto = ajustes.auto;
     ajustes = o;
+    tope = Math.max(0, CALIDAD.findIndex(c => c.n === o.calidad));
+    // con el optimizador, lo elegido es el máximo; si cambias algo vuelve a empezar desde ahí
+    if (!o.auto || tope !== antesTope || !antesAuto) { nivel = tope; vigia.reiniciar(); }
+    aplicarNivel();
+  }
+  function aplicarNivel() {
+    cal = CALIDAD[nivel];
     if (!listo) return;
-    Gore.activo = o.sangre;
+    Gore.activo = ajustes.sangre;
     sol.castShadow = linterna.castShadow = !!cal.sombra;
     if (cal.sombra && sol.shadow.mapSize.x !== cal.sombra) { sol.shadow.mapSize.set(cal.sombra, cal.sombra); sol.shadow.map?.dispose(); sol.shadow.map = null; }
-    bloom.enabled = cal.bloom; smaa.enabled = cal.smaa; mundo3d.calidad = CALIDAD.indexOf(cal);
+    bloom.enabled = cal.bloom; smaa.enabled = cal.smaa; mundo3d.calidad = cal.oclusion;
+    luces.forEach((l, i) => l.visible = i < cal.fuegos);
     redimensionar();
   }
-  let ajustes = { sangre: true, temblor: true, calidad: 'Alta' };
+  // Optimizador: mira los cuadros por segundo cada dos segundos y baja o sube un nivel
+  const vigia = {
+    suma: 0, n: 0, fps: 0, holgado: 0, veto: 0, espera: 60, saltar: 1,
+    reiniciar() { this.suma = this.n = this.holgado = this.veto = 0; this.espera = 60; this.saltar = 1; },
+    cuadro(seg) {
+      if (seg <= 0 || seg > 1) return; // cargas y cambios de pestaña no cuentan
+      this.suma += seg; this.n++;
+      if (this.suma < 2) return;
+      this.fps = this.n / this.suma; this.veto -= this.suma; this.suma = this.n = 0;
+      mostrarFps();
+      // al empezar o cambiar de nivel hay un tirón mientras se preparan los gráficos
+      if (this.saltar) { this.saltar--; return; }
+      if (!ajustes.auto) return;
+      if (this.fps < 40 && nivel > 0) {
+        nivel--; this.saltar = 1; this.holgado = 0; this.veto = this.espera; this.espera = Math.min(600, this.espera * 2); // no reintentar enseguida
+        aplicarNivel();
+      } else if (this.fps > 56 && nivel < tope && this.veto <= 0) {
+        if (++this.holgado >= 5) { nivel++; this.saltar = 1; this.holgado = 0; aplicarNivel(); }
+      } else this.holgado = 0;
+    },
+  };
+  function mostrarFps() {
+    const e = el('fps');
+    e.style.display = ajustes.fps ? 'block' : 'none';
+    e.textContent = `${Math.round(vigia.fps)} fps · ${cal.n}${ajustes.auto ? ' (auto)' : ''}`;
+  }
   function redimensionar() {
     const w = innerWidth, h = innerHeight, px = Math.min(devicePixelRatio, 1.5) * cal.px;
     R.setPixelRatio(px); R.setSize(w, h);
@@ -188,7 +228,6 @@ const Juego = (() => {
   // ---------- Balas contra personas ----------
   // los de ambos grupos (menos los menores) y los sobrevivientes
   function personas() {
-    if (Red.activa()) return []; // en línea se juega en equipo: no hay fuego contra personas
     const lista = Equipo.objetivos().map(m => ({ m, p: m.p, esc: m.q.esc || 1, baja: m.baja }));
     for (const s of ocupantes) if (!muertos.has(clave(s))) lista.push({ civil: s, p: s.cuerpo.raiz.position, esc: 1, baja: 0 });
     return lista;
@@ -205,24 +244,49 @@ const Juego = (() => {
     return mejor;
   }
   function herirHumano(h, dir, dano) {
-    const quien = h.m || h.civil;
     if (h.m ? !Equipo.enPie(h.m) : muertos.has(clave(h.civil))) return;
-    quien.vida = (quien.vida ?? 100) - (h.cabeza ? 200 : Math.max(12, Math.min(90, dano)));
     Gore.chorro(h.punto, dir, h.cabeza ? 140 : 45, Gore.SANGRE, h.cabeza ? 4 : 2.5, 1.6); Gore.niebla(h.punto, dir, h.cabeza ? 24 : 8);
     Audio8.golpeSordo(h.punto.distanceTo(J.pos));
     marcar(h.cabeza);
-    if (quien.vida > 0) return;
-    Gore.charco(h.p.x, h.p.z, azar(.9, 1.4));
-    if (h.m) {
-      Equipo.derribar(h.m, true);
-      Misiones.anotar('asesino');
-      if (Equipo.ofender(h.m.q.grupo)) decir(`Mataste a ${h.m.q.nombre}. ${GRUPOS[h.m.q.grupo]} van a matarte.`);
-    } else {
-      muertos.add(clave(h.civil));
-      Misiones.anotar('asesino');
-      if (h.civil.refugio) { const a = Equipo.ofender(0), b = Equipo.ofender(1); if (a || b) decir('Mataste a alguien del refugio. Los dos grupos te buscan.'); }
-      else decir('Has matado a un sobreviviente.');
+    const golpe = { i: h.m?.i, civil: h.civil && clave(h.civil), refugio: !!h.civil?.refugio, dano: h.cabeza ? 200 : Math.max(12, Math.min(90, dano)), por: Equipo.yo, mordida: !!h.mordida };
+    // en una partida ajena decide el anfitrión
+    if (Red.cliente()) return Red.emitir({ t: 'humano', ...golpe });
+    danarHumano(golpe);
+  }
+  const vidaCivil = new Map();
+  function danarHumano(g) {
+    const mio = g.por === Equipo.yo, contar = texto => mio ? decir(texto) : Red.aviso(g.por, texto);
+    let muerto_ = false;
+    if (g.bestia) return g.i === Equipo.yo ? herir(g.dano) : Red.dano(g.i, g.dano);
+    // el mordisco de un mutado no hace enemigos a nadie
+    if (g.mordida && g.i !== undefined) {
+      const o = Equipo.miembros[g.i];
+      if (!o || !Equipo.enPie(o)) return;
+      return o.remoto ? Red.mordida(g.i) : g.i === Equipo.yo ? herir(50, true) : Equipo.morder(o);
     }
+    if (g.i !== undefined) {
+      const o = Equipo.miembros[g.i];
+      if (!o || !Equipo.enPie(o)) return;
+      // a otro jugador le llega el tiro a su equipo, que es quien lleva su vida
+      if (o.remoto) return Red.dano(g.i, g.dano, g.por);
+      if (g.i === Equipo.yo) return herir(g.dano, false, g.por);
+      o.vida -= g.dano;
+      if (o.vida <= 0) { muerto_ = true; Equipo.derribar(o, true); if (Equipo.ofender(o.q.grupo, g.por)) contar(`Mataste a ${o.q.nombre}. ${GRUPOS[o.q.grupo]} van a matarte.`); }
+    } else {
+      if (muertos.has(g.civil)) return;
+      const vida = (vidaCivil.get(g.civil) ?? 100) - g.dano;
+      vidaCivil.set(g.civil, vida);
+      if (vida <= 0) {
+        muerto_ = true; muertos.add(g.civil);
+        const [cx, cz] = String(g.civil).split(',').map(Number);
+        if (Number.isFinite(cz)) Gore.charco(cx, cz, azar(.9, 1.4));
+        if (g.mordida) Audio8.carne(1);
+        else if (g.refugio) { const a = Equipo.ofender(0, g.por), b = Equipo.ofender(1, g.por); if (a || b) contar('Mataste a alguien del refugio. Los dos grupos te buscan.'); }
+        else contar('Has matado a un sobreviviente.');
+      }
+    }
+    if (!muerto_) return;
+    if (mio) Misiones.anotar('asesino'); else Red.logro(g.por, 'asesino');
     tHud = 0; guardarPartida();
   }
 
@@ -305,7 +369,7 @@ const Juego = (() => {
     const puntos = focos();
     for (const foco of puntos) {
       const cerca = z => Math.hypot(z.p.x - foco.x, z.p.z - foco.z);
-      const vivos = zombis.filter(z => z.vivo && (puntos.length < 2 || cerca(z) < 100)).length, meta = Math.min(150, Math.round(dif.max * DENSIDAD[Mundo.zonaDe(foco.x, foco.z)] * (1 + 1.7 * noche)));
+      const vivos = zombis.filter(z => z.vivo && (puntos.length < 2 || cerca(z) < 100)).length, meta = Math.min(150, Math.round(dif.max * DENSIDAD[Mundo.zonaDe(foco.x, foco.z)] * (1 + 1.7 * noche) * cal.gente));
       // al amanecer se van retirando los que sobran
       if (vivos > meta + 6) { const i = zombis.findIndex(z => z.vivo && z.alerta <= 0 && cerca(z) > 45 && cerca(z) < 100); if (i >= 0) { escena.remove(zombis[i].c.raiz); zombis.splice(i, 1); } }
       for (let n = vivos; n < meta; n++) {
@@ -322,13 +386,13 @@ const Juego = (() => {
     // recicla a los que quedaron muy lejos de todos
     for (let i = zombis.length - 1; i >= 0; i--) if (zombis[i].vivo && puntos.every(p => Math.hypot(zombis[i].p.x - p.x, zombis[i].p.z - p.z) > 130)) { escena.remove(zombis[i].c.raiz); zombis.splice(i, 1); }
   }
-  const oculto = () => Equipo.q.sigilo && J.agachado && !J.auto;
+  const oculto = () => J.mutado || Equipo.q.sigilo && J.agachado && !J.auto;
   function alertar(radio) {
     if (oculto()) return;
     for (const z of zombis) if (z.vivo && z.p.distanceTo(J.pos) < radio) { z.alerta = 14; z.destino.set(J.pos.x + azar(-3, 3), 0, J.pos.z + azar(-3, 3)); }
   }
   function actualizarZombis(dt) {
-    const aliados = Equipo.blancos(), escondido = oculto();
+    const aliados = Equipo.blancos(), escondido = oculto(), sinMi = J.mutado; // a un mutado no lo cuentan como presa
     for (let i = zombis.length - 1; i >= 0; i--) {
       const z = zombis[i], c = z.c;
       if (z.fis) { fisicaZombi(z, dt, i); continue; }
@@ -355,7 +419,7 @@ const Juego = (() => {
       // un compañero más a mano que tú
       let otro = null, dOtro = 999;
       // a otro jugador lo persiguen desde lejos, como a ti
-      for (const a of aliados) { const q = Math.hypot(a.p.x - z.p.x, a.p.z - z.p.z); if (q < dOtro && q < (a.jugador ? Math.min(z.alerta > 0 ? 60 : 30, d) : Math.min(6, escondido ? 6 : d * .8))) { dOtro = q; otro = a; } }
+      for (const a of aliados) { const q = Math.hypot(a.p.x - z.p.x, a.p.z - z.p.z); if (q < dOtro && q < (a.jugador ? Math.min(z.alerta > 0 ? 60 : 30, sinMi ? 999 : d) : Math.min(6, escondido ? 6 : d * .8))) { dOtro = q; otro = a; } }
       if (ve) { z.alerta = 9; z.destino.copy(J.pos); }
       z.alerta -= dt; z.aturdido -= dt; z.golpe -= dt;
       let ax = 0, az = 0, k = 0;
@@ -433,8 +497,8 @@ const Juego = (() => {
       z.p.y = trepando ? Math.min(apoyo, z.p.y + 1.4 * dt) : Math.max(apoyo, z.p.y - 6 * dt);
       c.raiz.rotation.y = z.yaw;
       z.fase += dt * (m ? 4 + z.vel * 1.1 : 1.2 + z.vel * 2.6) * (vel > 0 ? 1 : .15);
-      c.raiz.visible = d < cal.radio * .7;
-      Cuerpos.detalle(c, d < (cal === CALIDAD[2] ? 16 : 9));
+      c.raiz.visible = d < cal.vista;
+      Cuerpos.detalle(c, d < cal.detalle);
       if (c.raiz.visible && d < 90) {
         Cuerpos.animar(c, z.fase, vel > 0 ? 1 : .08, z.ataque, t);
         if (trepando && !z.rasta) c.inclina.rotation.x = .55;
@@ -465,8 +529,8 @@ const Juego = (() => {
     const d = Math.hypot(z.p.x - J.pos.x, z.p.z - J.pos.z);
     c.raiz.rotation.y = z.yaw;
     z.fase += dt * (z.v.mutado ? 8 : 4) * (v > .3 ? 1 : .15);
-    c.raiz.visible = d < cal.radio * .7;
-    Cuerpos.detalle(c, d < (cal === CALIDAD[2] ? 16 : 9));
+    c.raiz.visible = d < cal.vista;
+    Cuerpos.detalle(c, d < cal.detalle);
     if (c.raiz.visible && d < 90) {
       Cuerpos.animar(c, z.fase, v > .3 ? 1 : .08, z.ataque, t);
       if (z.rasta) { c.h.pelvis.position.y = .22; c.inclina.rotation.x = 1.25; }
@@ -496,7 +560,7 @@ const Juego = (() => {
     ['piernaI', [0, 0, 0], [0, -.44, 0], .09], ['rodillaI', [0, 0, 0], [0, -.43, 0], .075], ['piernaD', [0, 0, 0], [0, -.44, 0], .09], ['rodillaD', [0, 0, 0], [0, -.43, 0], .075]];
   function impacto(o, d, max) {
     let mejor = null;
-    for (const z of zombis) {
+    for (const z of [...zombis, ...bestias.values()]) {
       if (!z.vivo) continue;
       const tx = z.p.x - o.x, tz = z.p.z - o.z, al = tx * d.x + tz * d.z;
       if (al < -2 || al > max + 2 || Math.abs(tx * d.z - tz * d.x) > 2.5 * z.v.esc) continue;
@@ -583,6 +647,7 @@ const Juego = (() => {
   }
   function herirZombi(hit, dir, dano, ajeno = false, deRed = false) {
     const { z, parte, punto } = hit;
+    if (z.jugador !== undefined) return herirBestia(hit, dir);
     if (Red.activa() && !deRed) Red.emitir({ t: 'golpe', id: z.id, parte, dano, dir: dir.toArray(), punto: punto.toArray() });
     if (!oculto()) { z.alerta = 14; z.destino.copy(J.pos); }
     const potencia = Math.min(3, dano / 40);
@@ -724,7 +789,7 @@ const Juego = (() => {
   // la hoja hiere cuando llega, no al empezar el gesto
   function herirFilo(a) {
     const catana = a.cat === 'Catana', frente = camara.getWorldDirection(V3()).setY(0).normalize(), alcance = catana ? 3.4 : 2.4;
-    const lista = zombis.filter(z => {
+    const lista = [...zombis, ...bestias.values()].filter(z => {
       const dx = z.p.x - J.pos.x, dz = z.p.z - J.pos.z, d = Math.hypot(dx, dz);
       return z.vivo && d < alcance + (J.monta ? .9 : 0) && Math.abs(z.p.y - J.pos.y) < 1.6 && (catana || (dx * frente.x + dz * frente.z) / (d || 1) > .5);
     }).sort((x, y) => x.p.distanceTo(J.pos) - y.p.distanceTo(J.pos)).slice(0, catana ? 13 : 2);
@@ -743,6 +808,7 @@ const Juego = (() => {
     alertar(12);
   }
   function disparar() {
+    if (J.mutado) return zarpazo();
     if (J.auto) return;
     const a = arma(), s = inventario[actual], q = Equipo.q;
     if (a.cal === 'filo') { if (enfriar <= 0 && cambio <= 0) golpear(a); return; }
@@ -806,11 +872,11 @@ const Juego = (() => {
   }
   function recargar() {
     const a = arma(), s = inventario[actual], q = Equipo.q;
-    if (a.cal === 'filo' || recarga > 0 || s.carg >= Equipo.capacidad(q, a.id) || !municion[a.cal]) return;
+    if (J.mutado || a.cal === 'filo' || recarga > 0 || s.carg >= Equipo.capacidad(q, a.id) || !municion[a.cal]) return;
     recarga = a.rec * (q.recarga || (q.agil ? .7 : 1)); Audio8.recarga(); hudArma();
   }
   function patear() {
-    if (patada > 0) return;
+    if (J.mutado || patada > 0) return;
     patada = .8;
     const d = camara.getWorldDirection(V3()).setY(0).normalize();
     for (const z of zombis) {
@@ -822,6 +888,7 @@ const Juego = (() => {
 
   // ---------- Interacción ----------
   function objetivoCercano() {
+    if (J.mutado) return null;
     if (J.auto) return { salir: true };
     if (J.sube) return null;
     if (J.monta) return { bajarCaja: true };
@@ -834,7 +901,7 @@ const Juego = (() => {
     if (J.techo) return J.techo.libre || junto(J.techo) ? { bajar: true } : null;
     const acc = Mundo.accesoCerca(J.pos.x, J.pos.z);
     if (acc) return { subir: acc };
-    if (!Red.activa() && Equipo.puedeMontar()) return { montar: true };
+    if (Equipo.puedeMontar()) return { montar: true };
     const coche = Mundo.cocheCerca(J.pos.x, J.pos.z);
     if (coche) return { coche };
     const muro = Equipo.q.trepa && alto() < 2 && Mundo.trepable(J.pos.x, J.pos.z);
@@ -849,7 +916,7 @@ const Juego = (() => {
     if (o.bajarCaja) return bajarCaja();
     if (o.subir) return escalar(o.subir);
     if (o.bajar) return descender();
-    if (o.coche) return Red.activa() ? decir('En línea no se pueden usar coches.') : subirAuto(o.coche);
+    if (o.coche) return subirAuto(o.coche);
     if (o.trepar) return escalar(o.trepar);
     if (o.mision) { Misiones.usar(o.mision); hudArma(); return guardarPartida(); }
     if (o.persona) {
@@ -878,7 +945,7 @@ const Juego = (() => {
   }
 
   // ---------- Vida ----------
-  function herir(n, mordida) {
+  function herir(n, mordida, por) {
     if (muerto) return;
     if (mordida) { if (t - tMordida < 1.5) return; tMordida = t; } // un respiro entre mordida y mordida
     if (J.auto) { if (Math.abs(J.auto.v) > 4) return; n *= .45; }
@@ -892,7 +959,7 @@ const Juego = (() => {
       g.style.cssText = `left:${azar(0, 90)}%;top:${azar(0, 85)}%;width:${azar(120, 380)}px;height:${azar(120, 380)}px;transform:rotate(${azar(0, 360)}deg)`;
       s.append(g); setTimeout(() => g.remove(), 3500);
     }
-    if (J.vida <= 0 && Red.activa()) return levantarse();
+    if (J.vida <= 0 && Red.activa()) return levantarse(por);
     if (J.vida <= 0) {
       muerto = true; gatillo = false; Equipo.amnistia();
       if (difNombre === 'Terminal') { partida = null; guardar('hh.partida', null); } else guardarPartida(true);
@@ -903,12 +970,101 @@ const Juego = (() => {
   }
 
   // en línea no se acaba la partida: vuelves junto a otro jugador
-  function levantarse() {
-    const otro = Equipo.miembros.find(m => m.jugador && m.vida > 0);
-    const [x, z] = otro ? [otro.p.x + 2, otro.p.z + 2] : SALIDAS['Barrio Sur'];
+  // lo que pasa en la partida cuando cae un jugador: dejan de buscarlo, y su grupo busca a quien lo mató
+  function caido(i, por) {
+    Equipo.amnistia(i);
+    if (por === undefined || por === i) return;
+    const o = Equipo.miembros[i];
+    if (Equipo.ofender(o.q.grupo, por)) { const texto = `Mataste a ${o.q.nombre}. ${GRUPOS[o.q.grupo]} van a matarte.`; if (por === Equipo.yo) decir(texto); else Red.aviso(por, texto); }
+  }
+  function levantarse(por) {
+    if (Red.cliente()) Red.emitir({ t: 'cai', por }); else caido(Equipo.yo, por);
+    if (J.auto) { const v = J.auto; J.vista = 'fuera'; verVista(); Cabina.desmontar(); J.auto = null; Mundo.soltarCoche(v); Audio8.vehiculo(null); }
+    J.monta = false;
     J.techo = J.sube = null; if (cabina) cabina.visible = false;
-    colocar(x, z); J.vy = 0; J.vida = 100; hudVida(); mapaRutas();
-    decir('Caíste. Vuelves junto a tu gente.');
+    if (J.mutado) {
+      // ya lo eras: vuelves a levantarte cerca de alguien vivo
+      const presa = Equipo.miembros.find(o => o.i !== Equipo.yo && o.jugador && !o.mutado && o.vida > 0);
+      const base = presa ? presa.p : J.pos, a = azar(0, 6.3);
+      colocar(base.x + Math.cos(a) * 30, base.z + Math.sin(a) * 30);
+      decir('Te reventaron la cabeza. Vuelves a levantarte.');
+    } else {
+      J.mutado = true; Equipo.actual.mutado = true;
+      colocar(J.pos.x, J.pos.z);
+      apuntando = gatillo = false; apuntar = 0; recarga = 0; J.agachado = false;
+      decir('Te transformaste en un mutado. Corre y muerde (clic) a los vivos. Los infectados ya no te ven.');
+    }
+    J.vy = 0; J.vida = 100; hudVida(); hudMutado(); mapaRutas();
+  }
+
+  // ---------- Jugar siendo un mutado (solo en línea) ----------
+  let garras = null, tZarpa = 0;
+  const hudMutado = () => { el('municion').style.display = J.mutado || difNombre === 'Terminal' ? 'none' : ''; el('mira').style.opacity = J.mutado ? 0 : ''; };
+  function armarGarras() {
+    garras = new T.Group(); escArma.add(garras);
+    const piel = new T.MeshStandardMaterial({ color: 0x20241a, roughness: 1, envMapIntensity: .25 }), una = new T.MeshStandardMaterial({ color: 0x241c14, roughness: .4 });
+    for (const lado of [-1, 1]) {
+      const g = new T.Group(); g.userData.lado = lado; g.scale.setScalar(.72);
+      const antebrazo = new T.Mesh(new T.CylinderGeometry(.022, .042, .34, 9), piel); antebrazo.rotation.x = -Math.PI / 2; g.add(antebrazo);
+      const palma = new T.Mesh(new T.BoxGeometry(.066, .026, .07), piel); palma.position.z = -.19; g.add(palma);
+      for (let i = 0; i < 4; i++) {
+        const dedo = new T.Mesh(new T.CylinderGeometry(.006, .01, .09, 6), piel); dedo.position.set((i - 1.5) * .018, -.012, -.26); dedo.rotation.x = -Math.PI / 2 - .25; g.add(dedo);
+        const garra = new T.Mesh(new T.ConeGeometry(.007, .05, 6), una); garra.position.set((i - 1.5) * .018, -.038, -.32); garra.rotation.x = -Math.PI / 2 - .7; g.add(garra);
+      }
+      garras.add(g);
+    }
+  }
+  function verGarras(dt, bx, by) {
+    if (!garras) { if (!J.mutado) return; armarGarras(); }
+    garras.visible = !!J.mutado;
+    if (!J.mutado) return;
+    tZarpa = Math.max(0, tZarpa - dt);
+    const golpe = Math.sin(Math.min(1, (.6 - tZarpa) / .35) * Math.PI) * (tZarpa > 0 ? 1 : 0);
+    for (const g of garras.children) {
+      const l = g.userData.lado, pega = l === (garras.userData.turno || 1) ? golpe : 0;
+      g.position.set(l * (.23 - pega * .2) + bx, -.19 - by + pega * .1, -.42 - pega * .18);
+      g.rotation.set(.18 - pega * .5, l * (.16 + pega * .5), -l * .3);
+    }
+    modelo.visible = false; if (gemela) gemela.visible = false; (modelo.userData.brazos || []).forEach(b => b.visible = false);
+    if (estela) estela.malla.visible = false; chispazo.visible = false;
+    el('visor').style.display = el('optico').style.display = 'none';
+  }
+  function zarpazo() {
+    if (tZarpa > 0) return;
+    tZarpa = .6; misTiros++; if (garras) garras.userData.turno = -(garras.userData.turno || 1);
+    Audio8.tajo(0);
+    const frente = camara.getWorldDirection(V3()).setY(0).normalize();
+    const q = personas().find(q => { const dx = q.p.x - J.pos.x, dz = q.p.z - J.pos.z, d = Math.hypot(dx, dz); return d < 2.3 && Math.abs(q.p.y - J.pos.y) < 1.4 && (dx * frente.x + dz * frente.z) / (d || 1) > .6; });
+    if (q) herirHumano({ ...q, cabeza: false, mordida: true, punto: V3().set(q.p.x, q.p.y + 1.35, q.p.z) }, frente, 50);
+  }
+  // a los otros jugadores mutados se los ve (y se les dispara) como a un infectado
+  const bestias = new Map();
+  const listaBestias = () => [...bestias.values()];
+  function quitarBestia(i) { const b = bestias.get(i); if (b) { escena.remove(b.c.raiz); bestias.delete(i); } }
+  function animarBestias(dt) {
+    for (const o of Equipo.miembros) {
+      if (o.i === Equipo.yo || !o.mutado || o.net?.coche) { quitarBestia(o.i); continue; }
+      let b = bestias.get(o.i);
+      if (!b) {
+        const c = Cuerpos.crear(20 + o.i % 20); escena.add(c.raiz);
+        bestias.set(o.i, b = { c, p: c.raiz.position, v: c.v, jugador: o.i, vivo: true, fase: 0, yaw: 0 });
+      }
+      const v = Math.hypot(o.vx, o.vz);
+      b.p.copy(o.p); b.yaw = o.yaw; c_ = b.c; c_.raiz.rotation.y = o.yaw;
+      b.fase += dt * 8 * (v > .5 ? 1 : .2); o.zarpa = Math.max(0, (o.zarpa || 0) - dt);
+      c_.raiz.visible = Math.hypot(b.p.x - J.pos.x, b.p.z - J.pos.z) < cal.vista;
+      Cuerpos.detalle(c_, true);
+      if (c_.raiz.visible) Cuerpos.animar(c_, b.fase, v > .5 ? 1 : .08, o.zarpa > 0 ? 1 : 0, t);
+    }
+  }
+  let c_ = null;
+  // solo un tiro en la cabeza lo tumba, como a cualquier infectado
+  function herirBestia(hit, dir) {
+    const cabeza = hit.parte.startsWith('cabeza');
+    Gore.chorro(hit.punto, dir, cabeza ? 120 : 30, Gore.SANGRE, cabeza ? 4 : 2, 1.4);
+    if (!cabeza) return;
+    const g = { bestia: true, i: hit.z.jugador, dano: 200 };
+    if (Red.cliente()) Red.emitir({ t: 'humano', ...g }); else danarHumano(g);
   }
 
   // ---------- Lo que lleva puesto el personaje ----------
@@ -994,7 +1150,7 @@ const Juego = (() => {
       const titulo = g === tu ? `${GRUPOS[g]} · ${jefe ? 'sigues a ' + jefe.q.nombre : 'te siguen'}` : `${GRUPOS[g]}${guiaG ? ` · ${guiaG.q.nombre}, a ${falta} m de Heppra` : ''}`;
       return `<small>${Equipo.hostil[g] ? `${GRUPOS[g]} · TE BUSCAN` : titulo}</small>` + gente.map(m => {
         const v = m.i === Equipo.yo ? J.vida : m.vida;
-        return `<p class="${m.i === Equipo.yo ? 'yo' : ''}"><b>${m.q.jefeGrupo ? '★ ' : ''}${m.q.nombre}</b><i><u style="width:${Math.max(0, v)}%"></u></i></p>`;
+        return `<p class="${m.i === Equipo.yo ? 'yo' : ''}"><b>${m.mutado ? '☣ ' : m.q.jefeGrupo ? '★ ' : ''}${m.q.nombre}</b><i><u style="width:${m.mutado ? 0 : Math.max(0, v)}%"></u></i></p>`;
       }).join('');
     }).join('') + '<em>J misiones</em>';
     const dm = marca && Math.round(Math.hypot(marca.x - J.pos.x, marca.z - J.pos.z));
@@ -1101,7 +1257,8 @@ const Juego = (() => {
     Mundo.soltarCoche(v); Audio8.vehiculo(null); Audio8.recarga(); mapaRutas(); guardarPartida();
   }
   // por encima de 30 km/h mata; más despacio los tumba y se vuelven a levantar
-  function atropellar(z, v, fx, fz) {
+  function atropellar(z, v, fx, fz, ajeno = false) {
+    if (Red.activa() && !ajeno) Red.emitir({ t: 'atropello', id: z.id, c: [v.x, v.z, v.ang, v.v] });
     const vel = Math.abs(v.v), s = Math.sign(v.v), lado = (z.p.x - v.x) * fz - (z.p.z - v.z) * fx;
     const dir = V3().set(fx * s, 0, fz * s), p = z.p.clone(); p.y += .9;
     const tiro = dir.clone().multiplyScalar(vel * azar(.75, 1.05));
@@ -1114,16 +1271,44 @@ const Juego = (() => {
     const mata = vel >= 8.5;
     if (mata) matar(z, dir);
     Gore.chorro(p, dir.clone().setY(.3).normalize(), mata ? 160 : 40, Gore.SANGRE, mata ? 5 : 2.5, 2);
-    if (mata) { Gore.niebla(p, dir, 30, 1.4); Gore.organos(p, dir, vel > 16 ? 3 : 1); Gore.estela(z.p.x, z.p.z, dir.x, dir.z, azar(2.5, 4.5)); Cabina.sangre(Math.round(vel / 6)); if (vel > 17) Cabina.grieta(); }
+    if (mata) { Gore.niebla(p, dir, 30, 1.4); Gore.organos(p, dir, vel > 16 ? 3 : 1); Gore.estela(z.p.x, z.p.z, dir.x, dir.z, azar(2.5, 4.5)); if (!ajeno) { Cabina.sangre(Math.round(vel / 6)); if (vel > 17) Cabina.grieta(); } }
     Audio8.carne(mata ? 2 : 1); Audio8.golpeSordo(1);
-    v.v *= mata ? .93 : .9; temblor = Math.min(1, temblor + vel * .025);
+    v.v *= mata ? .93 : .9; if (!ajeno) temblor = Math.min(1, temblor + vel * .025);
+  }
+  // los coches que llevan otros jugadores
+  const ajenos = new Map();
+  function cochesAjenos(dt) {
+    const enUso = new Set();
+    for (const o of Equipo.miembros) {
+      const c = o.remoto && o.net?.coche;
+      if (!c || c[0] === J.auto?.id) continue;
+      const [id, x, z, ang, vel, giro] = c;
+      let v = ajenos.get(id);
+      if (!v) { const libre = Mundo.cochePorId(id); if (!libre) continue; v = Mundo.tomarCoche(libre); ajenos.set(id, v); }
+      enUso.add(id); v.conductor = o.i;
+      const k = Math.hypot(x - v.x, z - v.z) > 8 ? 1 : Math.min(1, dt * 10);
+      v.x += (x - v.x) * k; v.z += (z - v.z) * k; v.ang += Math.atan2(Math.sin(ang - v.ang), Math.cos(ang - v.ang)) * k; v.v = vel; v.giro = giro;
+      Mundo.asentarCoche(v); Mundo.moverCoche(v);
+      v.ruedas.forEach((r, i) => { r.userData.a = (r.userData.a || 0) + vel * dt / .36; r.rotation.set(r.userData.a, i < 2 ? giro : 0, 0); });
+    }
+    for (const [id, v] of ajenos) if (!enUso.has(id)) soltarAjeno(id, v);
+  }
+  function soltarAjeno(id, v) { if (v.sol) { v.sol.y0 = v.sol.y1 = 999; } delete v.conductor; Mundo.soltarCoche(v); ajenos.delete(id); }
+  // donde el anfitrión dice que quedaron aparcados
+  function aparcar(lista) {
+    for (const [id, x, z, ang] of lista) {
+      if (ajenos.has(id) || id === J.auto?.id) continue;
+      let v = Mundo.cochePorId(id);
+      if (!v || (v.g && Math.hypot(v.x - x, v.z - z) < .3)) continue;
+      v = Mundo.tomarCoche(v); v.x = x; v.z = z; v.ang = ang; Mundo.asentarCoche(v); Mundo.soltarCoche(v);
+    }
   }
   // cuerpos en el aire o tirados en el suelo
   function fisicaZombi(z, dt, i) {
     const f = z.fis, c = z.c, v = J.auto;
     const d = Math.hypot(J.pos.x - z.p.x, J.pos.z - z.p.z);
-    c.raiz.visible = d < cal.radio * .7;
-    Cuerpos.detalle(c, d < (cal === CALIDAD[2] ? 16 : 9));
+    c.raiz.visible = d < cal.vista;
+    Cuerpos.detalle(c, d < cal.detalle);
     if (f.levanta) {
       if (!z.vivo) Fisica.lanzar(z, V3(), V3());
       else { if (Fisica.levantar(z, dt)) { z.aturdido = .5; z.alerta = 12; } return; }
@@ -1338,7 +1523,7 @@ const Juego = (() => {
     if (J.aguante <= 0) J.agotado = true; else if (J.aguante > .33) J.agotado = false;
     // entrar y salir de la carrera es gradual
     J.sprint += ((corre ? 1 : 0) - J.sprint) * Math.min(1, dt * 7);
-    const andar = J.agachado ? 1.7 : 3.8, vel = (andar + (6.6 - andar) * J.sprint) * (1 - apuntar * .45) * (q.agil ? 1.25 : 1);
+    const andar = J.agachado ? 1.7 : 3.8, vel = (andar + (6.6 - andar) * J.sprint) * (1 - apuntar * .45) * (J.mutado ? 1.45 : q.agil ? 1.25 : 1);
     const c = Math.cos(J.yaw), s = Math.sin(J.yaw);
     J.pos.x += (mx * c + mz * s) * vel * dt; J.pos.z += (-mx * s + mz * c) * vel * dt;
     if (J.monta) viajarEnCaja();
@@ -1395,7 +1580,7 @@ const Juego = (() => {
     if (pt) pt.mira.visible = apuntar > .55;
     modelo.rotation.set(retro * .13 * (1 - apuntar * .7) + gira * .5 - cambio - J.sprint * .25, .11 * (1 - apuntar) * (1 - J.sprint) + J.sprint * .5, gira * .9 + J.sprint * .2);
     modelo.userData.corredera.position.z = Math.min(1, retro) * 2.6 * (recarga > 0 ? 0 : 1);
-    if (a.cal === 'filo') moverHoja(dt, bx, by);
+    if (a.cal === 'filo' && !J.mutado) moverHoja(dt, bx, by);
     else if (estela) estela.malla.visible = false;
     if (gemela) {
       modelo.position.x = .17 + bx;
@@ -1404,6 +1589,7 @@ const Juego = (() => {
       gemela.rotation.set(modelo.rotation.x, -modelo.rotation.y, -modelo.rotation.z);
       gemela.userData.corredera.position.z = modelo.userData.corredera.position.z;
     }
+    verGarras(dt, bx, by);
     fogonazo.intensity *= Math.pow(.0001, dt * 3); fogonazoArma.intensity *= Math.pow(.0001, dt * 3);
     if (fogonazoArma.intensity < .6) chispazo.visible = false;
     for (let i = casquillos.length - 1; i >= 0; i--) {
@@ -1420,9 +1606,11 @@ const Juego = (() => {
     Dia.avanzar(dt);
     Red.latido(dt);
     jugador(dt);
-    tMapa -= dt; if (tMapa <= 0) { tMapa = .5; mapaRutas(); cercanos = Mundo.fuegos.filter(f => Math.hypot(f.x - J.pos.x, f.z - J.pos.z) < 130).sort((a, b) => Math.hypot(a.x - J.pos.x, a.z - J.pos.z) - Math.hypot(b.x - J.pos.x, b.z - J.pos.z)).slice(0, 16); actualizarBotin(); actualizarSupervivientes(); guardarPartida(); }
+    tMapa -= dt; if (tMapa <= 0) { tMapa = .5; mapaRutas(); cercanos = Mundo.fuegos.filter(f => Math.hypot(f.x - J.pos.x, f.z - J.pos.z) < 130).sort((a, b) => Math.hypot(a.x - J.pos.x, a.z - J.pos.z) - Math.hypot(b.x - J.pos.x, b.z - J.pos.z)).slice(0, 16); actualizarBotin(); actualizarSupervivientes(); if (t - tGuardado > 5) { tGuardado = t; guardarPartida(); } }
     poblar(dt);
+    if (Red.activa()) cochesAjenos(dt);
     Equipo.actualizar(dt, t);
+    if (Red.activa()) animarBestias(dt);
     Misiones.actualizar(dt, t);
     actualizarZombis(dt);
     Gore.actualizar(dt, t, J.pos);
@@ -1444,6 +1632,7 @@ const Juego = (() => {
   }
   function dibujar() {
     aplicarDia();
+    linterna.shadow.autoUpdate = linterna.intensity > 0;
     cielo.position.copy(camara.position); cielo.material.uniforms.t.value = t;
     sol.position.copy(Dia.astro).multiplyScalar(110).add(J.pos); sol.target.position.copy(J.pos);
     post.uniforms.t.value = t % 10; post.uniforms.dano.value = Math.max(0, 1 - J.vida / 60);
@@ -1453,15 +1642,18 @@ const Juego = (() => {
   let antes = 0;
   function cuadro(ms) {
     requestAnimationFrame(cuadro);
-    const dt = Math.min(.05, (ms - antes) / 1000 || 0); antes = ms;
+    const real = (ms - antes) / 1000 || 0; antes = ms;
     if (!listo || !(visible || Red.jugando)) return;
-    if (activo || Red.jugando) simular(dt);
+    // con pocos cuadros se dan varios pasos cortos: el juego no va en cámara lenta
+    if (activo || Red.jugando) for (let resta = Math.min(.15, real); resta > 0; resta -= .05) simular(Math.min(.05, resta));
+    if (activo && !document.hidden) vigia.cuadro(real);
     dibujar();
   }
   requestAnimationFrame(cuadro);
 
   // ---------- Partida ----------
-  let empezada = false, misTiros = 0, enLinea = false;
+  let empezada = false, misTiros = 0, enLinea = false, tGuardado = 0;
+  addEventListener('pagehide', () => guardarPartida());
   function guardarPartida(reaparecer = false) {
     if (!empezada || enLinea || (muerto && !reaparecer)) return; // una partida en línea nunca pisa la tuya
     partida = {
@@ -1477,6 +1669,10 @@ const Juego = (() => {
     Gore.limpiar();
     Equipo.limpiar();
     Misiones.limpiar();
+    for (const [id, v] of ajenos) soltarAjeno(id, v);
+    vidaCivil.clear();
+    for (const i of [...bestias.keys()]) quitarBestia(i);
+    J.mutado = false; tZarpa = 0; if (garras) garras.visible = false; el('mira').style.opacity = '';
     Cabina.desmontar(); el('accion').classList.remove('alto'); Mundo.reiniciarCoches(J.auto); J.auto = J.techo = J.sube = null; J.monta = false; if (cabina) cabina.visible = false; Audio8.vehiculo(null);
     for (const b of Mundo.botin) b.tomado = false;
     for (const s of Mundo.survivientes) s.dio = false;
@@ -1490,7 +1686,7 @@ const Juego = (() => {
   }
   const SALIDAS = { 'Barrio Sur': [29, 236], 'Barrio Norte': [-20, -237], 'Centro': [0, 17], 'Zona Industrial': [-272, -304], 'El Campo': [-660, 60], 'Heppra': [Mundo.HEPPRA.x - 90, Mundo.HEPPRA.z] };
   // zona: dónde desplegar; estado: partida guardada
-  const contexto = () => ({ escena, J, zombis, ruta, herir: (hit, dir, dano) => herirZombi(hit, dir, dano, true), mordida: i => Red.mordida(i), tiro: tiroSuelto, fogonazo: p => chispas(p, V3().set(0, 0, 0)), sonido: Audio8, decir, danar: n => herir(n), letal: () => difNombre === 'Terminal' });
+  const contexto = () => ({ escena, J, zombis, ruta, herir: (hit, dir, dano) => herirZombi(hit, dir, dano, true), mordida: i => Red.mordida(i), tiro: tiroSuelto, fogonazo: p => chispas(p, V3().set(0, 0, 0)), bestias: listaBestias, sonido: Audio8, decir, danar: (n, i) => i === undefined || i === Equipo.yo ? herir(n) : Red.dano(i, n), letal: () => difNombre === 'Terminal' });
   // recompensa de una misión: balas para lo que llevas; la grande además cura
   function premiar(grande) {
     for (const s of inventario) { const c = ARMAS[s.id].cal; if (c !== 'filo') municion[c] = (municion[c] || 0) + Math.round(MUNICION[c][1] * (grande ? 2 : 1) * dif.botin); }
@@ -1536,7 +1732,7 @@ const Juego = (() => {
     mapaRutas(); poblar(0, true);
     el('radar').style.display = el('vida').style.display = el('objetivo').style.display = el('municion').style.display = dificultad === 'Terminal' ? 'none' : '';
     hudVida(); hudArma();
-    empezada = true; tMapa = 0;
+    empezada = true; vigia.saltar = 1; vigia.suma = vigia.n = 0; tMapa = 0; tGuardado = t; guardarPartida(); mostrarFps();
     decir(estado ? 'Sigues vivo. Por ahora.' : `${q.nombre} · ${q.rol}. ${q.camioneta ? 'Llevas a los del norte en la caja. Rumbo a Heppra.' : q.jefeGrupo ? (q.grupo ? 'Mandas a los del norte. Si bajas (E), la camioneta te sigue.' : 'Mandas a los del sur: te siguen. Los del norte van por su cuenta.') : q.grupo === 1 ? 'Vas en la caja con Goron: Born los lleva a Heppra. E para bajar.' : 'Bistoc manda a los del sur: síguelo hasta Heppra.'}`);
   }
   function mostrar(pantalla, enPartida) {
@@ -1554,31 +1750,43 @@ const Juego = (() => {
 
   const r2 = v => Math.round(v * 100) / 100;
   const m_ = i => Equipo.miembros[i];
+  const miCoche = () => J.auto ? [J.auto.id, r2(J.auto.x), r2(J.auto.z), r2(J.auto.ang), r2(J.auto.v), r2(J.auto.giro)] : null;
+  // lo justo de una azotea para que otros puedan subir detrás
+  const miTecho = () => { const a = J.techo; return a?.base ? { base: { x: a.base.x, z: a.base.z }, y: a.y, hw: a.hw, hd: a.hd, lz: a.lz, e: { x: a.e.x, z: a.e.z, ang: a.e.ang, torre: !!a.e.torre } } : null; };
+  const leer = s => ({ x: s[0], y: s[1], z: s[2], yaw: s[3], vida: s[4], agachado: !!s[5], apunta: s[6], tiros: s[7], coche: s[8], montado: !!s[9], techo: s[10], mutado: !!s[11] });
   const enRed = {
-    situacion: () => ({ x: J.pos.x, z: J.pos.z, hora: Dia.hora, dia: Dia.dia, hechos: Misiones.estado().hechos }),
-    // anfitrión: un jugador toma o deja un personaje
-    tomar(i) { const m = m_(i); Object.assign(m, { remoto: true, jugador: true, net: null, vida: 100, caido: 0, azotea: null, montado: false }); m.p.set(J.pos.x + 1.5, suelo(J.pos.x + 1.5, J.pos.z), J.pos.z); decir(`${m.q.nombre} se unió a la partida.`); },
-    soltar(i) { const m = m_(i); if (!m) return; Object.assign(m, { remoto: false, jugador: false, net: null }); decir(`${m.q.nombre} dejó la partida.`); },
-    estadoDe(i, s) { const m = m_(i); if (m?.remoto) m.net = { x: s[0], y: s[1], z: s[2], yaw: s[3], vida: s[4], agachado: !!s[5], apunta: s[6], tiros: s[7] }; },
-    // invitado: colocarse junto al anfitrión con todo lo demás gobernado desde fuera
-    entrar(m) {
+    situacion(i) { const o = m_(i); return { x: o.p.x, z: o.p.z, monta: !!o.montado, hora: Dia.hora, dia: Dia.dia, hechos: Misiones.estado().hechos, culpables: Equipo.culpables(), muertos: [...muertos] }; },
+    // anfitrión: un jugador toma o deja un personaje, allí donde esté
+    tomar(i) { const o = m_(i); Object.assign(o, { remoto: true, jugador: true, net: null, vida: 100, caido: 0, azotea: null, mutado: false }); decir(`${o.q.nombre} se unió a la partida.`); },
+    soltar(i) { const o = m_(i); if (!o) return; if (o.mutado) Equipo.derribar(o, true); Object.assign(o, { remoto: false, jugador: false, net: null, mutado: false }); Equipo.amnistia(i); decir(`${o.q.nombre} dejó la partida.`); },
+    estadoDe(i, s) { const o = m_(i); if (o?.remoto) o.net = leer(s); },
+    // invitado: colocarse donde está su personaje, con todo lo demás gobernado desde fuera
+    entrar(d) {
       for (const o of Equipo.miembros) if (o.i !== Equipo.yo) { o.remoto = true; o.net = null; }
-      J.monta = false; Dia.fijar(m.hora, m.dia);
-      Misiones.iniciar(contextoMisiones(), { hechos: m.hechos });
-      colocar(m.x + 2, m.z + 2); mapaRutas(); tSub = 0;
-      decir(`Eres ${Equipo.q.nombre}. En línea se juega en equipo: busca a los demás y lleguen a Heppra.`);
+      Dia.fijar(d.hora, d.dia);
+      Misiones.iniciar(contextoMisiones(), { hechos: d.hechos });
+      Equipo.ponerCulpables(d.culpables); for (const c of d.muertos) muertos.add(c);
+      J.monta = false;
+      if (d.monta) { J.monta = true; rumboCaja = null; J.pos.set(d.x, suelo(d.x, d.z), d.z); }
+      else colocar(d.x, d.z);
+      mapaRutas(); tSub = 0;
+      decir(`Eres ${Equipo.q.nombre}. ${Equipo.q.camioneta ? 'La camioneta es tuya: acércate y pulsa E.' : J.monta ? 'Vas en la caja de la camioneta. E para bajar.' : 'Partida en línea.'}`);
     },
-    miEstado: () => [r2(J.pos.x), r2(J.pos.y), r2(J.pos.z), r2(J.yaw + Math.PI), Math.round(J.vida), J.agachado ? 1 : 0, r2(apuntar), misTiros],
+    miEstado: () => [r2(J.pos.x), r2(J.pos.y), r2(J.pos.z), r2(J.yaw + Math.PI), Math.round(J.vida), J.agachado ? 1 : 0, r2(apuntar), misTiros, miCoche(), J.monta ? 1 : 0, miTecho(), J.mutado ? 1 : 0],
     // anfitrión: la foto del mundo que reciben todos
     foto() {
-      const gente = Equipo.miembros.map(o => o.i === Equipo.yo ? [...enRed.miEstado(), 0, 1]
-        : [r2(o.p.x), r2(o.p.y), r2(o.p.z), r2(o.yaw), Math.round(o.vida), o.agachado ? 1 : 0, r2(o.apunta), o.remoto ? o.net?.tiros || 0 : (o.disparos = (o.disparos || 0) + ((o.retro > .5 || o.porHerir > 0) && !o.antesTiro ? 1 : 0), o.antesTiro = o.retro > .5 || o.porHerir > 0, o.disparos), o.cuerpo && !o.cuerpo.raiz.visible ? 1 : 0, o.jugador ? 1 : 0]);
+      const gente = Equipo.miembros.map(o => {
+        if (o.i === Equipo.yo) return [...enRed.miEstado(), 0, 1];
+        if (!o.remoto) { const tira = o.retro > .5 || o.porHerir > 0; if (tira && !o.antesTiro) o.disparos = (o.disparos || 0) + 1; o.antesTiro = tira; }
+        return [r2(o.p.x), r2(o.p.y), r2(o.p.z), r2(o.yaw), Math.round(o.vida), o.agachado ? 1 : 0, r2(o.apunta), o.remoto ? o.net?.tiros || 0 : o.disparos || 0, o.net?.coche && o.remoto ? o.net.coche : null, o.montado ? 1 : 0, o.remoto ? o.net?.techo || null : null, o.mutado ? 1 : 0, o.cuerpo && !o.cuerpo.raiz.visible ? 1 : 0, o.jugador ? 1 : 0];
+      });
       const c = Equipo.camioneta;
-      return { g: gente, z: zombis.filter(z => z.vivo && !z.fis).map(z => [z.id, z.v.id, r2(z.p.x), r2(z.p.y), r2(z.p.z), r2(z.yaw), r2(z.ataque)]), c: c && [r2(c.x), r2(c.z), r2(c.ang)], h: Dia.hora, d: Dia.dia };
+      return { g: gente, z: zombis.filter(z => z.vivo).map(z => [z.id, z.v.id, r2(z.p.x), r2(z.p.y), r2(z.p.z), r2(z.yaw), r2(z.ataque)]), c: c && [r2(c.x), r2(c.z), r2(c.ang), r2(c.v), r2(Equipo.torre)], a: Mundo.cochesMovidos(), q: Equipo.culpables(), m: [...muertos], h: Dia.hora, d: Dia.dia };
     },
     mundo(f) {
-      f.g.forEach((s, i) => { const o = m_(i); if (i !== Equipo.yo && o) { o.net = { x: s[0], y: s[1], z: s[2], yaw: s[3], vida: s[4], agachado: !!s[5], apunta: s[6], tiros: s[7], oculto: !!s[8] }; o.jugador = !!s[9]; } });
+      f.g.forEach((s, i) => { const o = m_(i); if (i !== Equipo.yo && o) { o.net = { ...leer(s), oculto: !!s[12] }; o.jugador = !!s[13]; } });
       if (f.c) Equipo.ponerCamioneta(...f.c);
+      aparcar(f.a); Equipo.ponerCulpables(f.q); for (const c of f.m) muertos.add(c);
       if (Math.abs(f.h - Dia.hora) > .1 || f.d !== Dia.dia) Dia.fijar(f.h, f.d);
       const hay = new Map(zombis.map(z => [z.id, z]));
       for (const s of f.z) {
@@ -1599,6 +1807,19 @@ const Juego = (() => {
       herirZombi({ z, parte, punto: V3().fromArray(g.punto) }, V3().fromArray(g.dir), g.dano, true, true);
     },
     mordida: () => herir(50, true),
+    dano: (n, por) => herir(n, false, por),
+    humano: (g, por) => danarHumano({ ...g, por }),
+    cai: (i, por) => caido(i, por),
+    atropello(a) {
+      const z = zombis.find(q => q.id === a.id && q.vivo);
+      if (!z) return;
+      const [x, z_, ang, vel] = a.c;
+      atropellar(z, { x, z: z_, ang, v: vel }, Math.sin(ang), Math.cos(ang), true);
+    },
+    aviso: texto => decir(texto),
+    logro: que => Misiones.anotar(que),
+    nido: (c, d) => Misiones.danarNido(c, d),
+    evento: (c, seg) => Misiones.eventoAjeno(c, seg),
     mision: clave => Misiones.completarRemota(clave),
     oleada: o => Misiones.oleada(o.x, o.z, o.n, o.mutados),
   };
@@ -1611,6 +1832,7 @@ const Juego = (() => {
   return {
     enRed, iniciar, mostrar, ajustar, datosMapa, marcarDestino: marcar_, get empezada() { return empezada && !muerto; },
     // para pruebas automáticas
+    depurarRendimiento: { vigia, get nivel() { return CALIDAD[nivel].n; } },
     depurar: { iniciarCaja: () => J.monta, herir, avanzar(s) { for (let i = 0; i < s * 30; i++) simular(1 / 30); dibujar(); }, aparecer, zombis, J, cambiarVista, interactuar, objetivo: objetivoCercano, disparar, herirZombi, teclas, get info() { return R.info.render; }, camara: () => camara, inventario: () => inventario, empunar, dia: Dia, dar(id) { inventario.push({ id, carg: ARMAS[id].carg }); empunar(inventario.length - 1); } },
   };
 })();

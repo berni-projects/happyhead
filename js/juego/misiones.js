@@ -71,7 +71,7 @@ const Misiones = (() => {
     else if (que === 'cabeza') { if (++cont.cabezas >= 50) lograr('cabezas'); }
     else if (que === 'filo') { if (++cont.filo >= 30) lograr('filo'); }
     else if (que === 'atropello') { if (++cont.atropellos >= 15) lograr('piloto'); }
-    else if (que === 'heppra') { if (!hechos.has('heppra0')) { hechos.add('heppra0'); completar('heppra'); } }
+    else if (que === 'heppra') { if (!hechos.has('heppra0')) { hechos.add('heppra0'); completar('heppra'); ctx.guardar(); } }
     else lograr(que);
   }
 
@@ -209,7 +209,7 @@ const Misiones = (() => {
       const a = Math.random() * 6.3, r = 16 + Math.random() * 18, px = x + Math.cos(a) * r, pz = z + Math.sin(a) * r;
       if (Mundo.ocupado(px, pz, .5)) continue;
       const q = ctx.aparecer(Math.floor(Math.random() * 20) + (Math.random() < mutados ? 20 : 0), px, pz);
-      q.alerta = 40; q.destino.copy(ctx.J.pos);
+      q.alerta = 40; q.destino.set(x, 0, z);
       break;
     }
   }
@@ -244,7 +244,9 @@ const Misiones = (() => {
   }
   function seguirEvento(dt) {
     const e = evento, it = e.it, radio = it.m.id === 'antenas' ? 14 : 25;
-    if (lejos(it, ctx.J.pos) > radio) { evento = null; return ctx.decir('Te alejaste. Vuelve y empieza de nuevo.'); }
+    // la defensa que lleva otro jugador: aquí solo corre su reloj
+    if (e.ajeno) { if ((e.t -= dt) <= 0) evento = null; return; }
+    if (lejos(it, ctx.J.pos) > radio) { evento = null; if (Red.activa()) Red.emitir({ t: 'evento', c: it.clave, s: 0 }); return ctx.decir('Te alejaste. Vuelve y empieza de nuevo.'); }
     e.t -= dt; e.tOla -= dt;
     if (e.tOla <= 0) {
       e.tOla = it.m.id === 'antenas' ? 8 : 10;
@@ -279,14 +281,24 @@ const Misiones = (() => {
     } else if (evento) ctx.decir('Termina lo que estás haciendo.');
     else {
       evento = { it, t: id === 'antenas' ? T_ANTENA : T_EVAC, tOla: .5 };
+      if (Red.activa()) Red.emitir({ t: 'evento', c: it.clave, s: evento.t });
       ctx.decir(id === 'antenas' ? 'La antena zumba. El ruido los va a traer: no te alejes.' : 'La bengala arde. Dos minutos. Vienen todos.');
     }
   }
 
   // ---------- Daño a los nidos ----------
-  function danar(it, dano) {
+  function eventoAjeno(clave, seg) {
+    const it = items.find(i => i.clave === clave);
+    if (!it) return;
+    if (!seg) { if (evento?.it === it && evento.ajeno) evento = null; }
+    else if (!evento) { evento = { it, t: seg, ajeno: true }; ctx.decir('Un compañero defiende un punto. Acércate a ayudar.'); }
+  }
+  function danarNido(clave, dano) { const it = items.find(i => i.clave === clave); if (it && !hechos.has(clave)) danar(it, dano, true); }
+  function danar(it, dano, deRed) {
+    if (!deRed && Red.activa()) Red.emitir({ t: 'nido', c: it.clave, d: dano });
     it.vida -= dano;
     if (it.vida > 0) return;
+    if (!it.obj) return terminar(it, true);
     const y = it.obj.position.y + .8;
     for (let i = 0; i < 5; i++) Gore.chorro(V3(it.x, y, it.z), V3(Math.sin(i * 1.3), 1, Math.cos(i * 1.3)), 90, i % 2 ? Gore.SANGRE : Gore.BILIS, 4, 2);
     Gore.charco(it.x, it.z, 2.4);
@@ -334,5 +346,5 @@ const Misiones = (() => {
   // las que ya encontraste en esta partida
   const cintas = () => CINTAS.filter((_, n) => hechos.has('cintas' + n));
 
-  return { iniciar, limpiar, estado, actualizar, cercano, etiqueta, usar, bala, filo, anotar, puntos, destino, enCurso, lista, logros, seguir, completarRemota, oleada, cintas, get items() { return items; } };
+  return { iniciar, limpiar, estado, actualizar, cercano, etiqueta, usar, bala, filo, anotar, puntos, destino, enCurso, lista, logros, seguir, completarRemota, danarNido, eventoAjeno, oleada, cintas, get items() { return items; } };
 })();

@@ -9,7 +9,7 @@ const Equipo = (() => {
   // cada grupo marcha por su cuenta: su jefe, su rumbo y su rastro
   let marcha = [], campo = null, muro = null;
   // a quién le debe sangre cada grupo, y el camino hasta ti para cobrarla
-  let hostil = [false, false], rastreo = null, destinoRastreo = null, tRastreo = 0, tPelea = 0, tLarga = 0, tHuir = 0, tEspera = 0;
+  let culpable = [0, 0], hostil = [false, false], rastreo = [null, null], destinoRastreo = [null, null], tRastreo = 0, tPelea = 0, tLarga = 0, tHuir = 0, tEspera = 0;
   const nuevaMarcha = rumbo => ({ rumbo, previo: null, migas: [], jefe: null });
   let ctx, miembros = [], yo = 0, camioneta = null, torreta = null, tTorreta = 0, angTorreta = 0;
 
@@ -36,7 +36,7 @@ const Equipo = (() => {
   function desvestir(m) { if (m.cuerpo) { ctx.escena.remove(m.cuerpo.raiz); m.cuerpo = null; } }
   // ---------- Camioneta de Born ----------
   function armarCamioneta(x, z, ang) {
-    camioneta = Mundo.crearCamioneta(x, z, ang); camioneta.born = true;
+    camioneta = Mundo.crearCamioneta(x, z, ang); camioneta.born = true; camioneta.id = 'born';
     torreta = new T.Group(); torreta.userData.siempre = true;
     const metal = new T.MeshStandardMaterial({ color: 0x1c1e20, metalness: .8, roughness: .45 });
     const pieza = (geo, x_, y, z_) => { const q = new T.Mesh(geo, metal); q.position.set(x_, y, z_); q.castShadow = true; torreta.add(q); return q; };
@@ -76,13 +76,13 @@ const Equipo = (() => {
     if (!camioneta || !b) return false;
     if (hostil[1]) return b.i !== yo && enPie(b);
     // si mandas en el norte y subes a una azotea, bajan de la caja para ir contigo
-    if (miembros[yo].q.jefeGrupo && miembros[yo].q.grupo === 1 && (J.techo || J.sube)) return false;
-    if (J.auto === camioneta) return true;
+    if (techoDe(lider(1))) return false;
+    if (J.auto === camioneta || camioneta.conductor !== undefined) return true;
     return b.i === yo ? !J.auto && Math.hypot(camioneta.x - J.pos.x, camioneta.z - J.pos.z) < 30 : enPie(b);
   }
   function enCaja(lx, lz, y = PISO_CAJA) { camioneta.g.updateMatrixWorld(true); return camioneta.g.localToWorld(V3(lx, y, lz)); }
   const asiento = () => { const s = sitio(miembros[yo]); return enCaja(s[0], s[1]); };
-  const puedeMontar = () => pasajero(miembros[yo]) && !hostil[1] && !ctx.J.auto && viajan() && Math.hypot(camioneta.x - ctx.J.pos.x, camioneta.z - ctx.J.pos.z) < 3.6;
+  const puedeMontar = () => pasajero(miembros[yo]) && !(hostil[1] && culpable[1] === yo) && !ctx.J.auto && viajan() && Math.hypot(camioneta.x - ctx.J.pos.x, camioneta.z - ctx.J.pos.z) < 3.6;
   function apearse(m) {
     m.montado = false; m.arriba = false;
     const [lx, lz] = sitio(m), lado = lx < 0 ? -2 : 2, c = Math.cos(camioneta.ang), s = Math.sin(camioneta.ang);
@@ -98,7 +98,7 @@ const Equipo = (() => {
     if (!riel || Math.hypot(riel.x + desvio.x - v.x, riel.z + desvio.z - v.z) > 3) { riel = { x: v.x, z: v.z }; rastro = []; desvio = { x: 0, z: 0 }; } // la movió otro
     const espera = base === 'espera', solo = base === null, caza = base === 'caza';
     if (espera) rastro = [];
-    else if (caza) rastro = Math.hypot(J.pos.x - riel.x, J.pos.z - riel.z) > 12 ? [adelante(riel, rastreo, J.pos)] : [];
+    else if (caza) { const P = presa(1).p; rastro = Math.hypot(P.x - riel.x, P.z - riel.z) > 12 && rastreo[1] ? [adelante(riel, rastreo[1], P)] : []; }
     else if (solo) rastro = Math.hypot(Mundo.HEPPRA.x - riel.x, Mundo.HEPPRA.z - riel.z) > 40 ? [adelante(riel)] : [];
     else {
       const ult = rastro[rastro.length - 1];
@@ -171,7 +171,7 @@ const Equipo = (() => {
   function iniciar(contexto, personaje, estado, x, z, otroX, otroZ) {
     ctx = contexto; limpiar();
     yo = estado ? estado.yo : personaje;
-    hostil = estado?.hostil?.slice() || [false, false]; rastreo = null; tRastreo = tPelea = tLarga = tHuir = tEspera = 0;
+    hostil = estado?.hostil?.slice() || [false, false]; culpable = [yo, yo]; rastreo = [null, null]; tRastreo = tPelea = tLarga = tHuir = tEspera = 0;
     miembros = ELENCO.map((q, i) => {
       const g = estado?.miembros[i];
       return { i, q, p: V3(g?.x ?? x, 0, g?.z ?? z), yaw: 0, vida: g?.vida ?? 100, inmune: 0, azotea: null, caido: g?.caido ?? 0, ...(g ? { inventario: g.inventario, municion: g.municion, actual: g.actual } : mochila(q)), fase: i, enfriar: 0, cuerpo: null, agachado: false, vx: 0, vz: 0, apunta: 0, retro: 0, recarga: 0, tiros: 0, esgrima: ARMAS[q.arma].cal === 'filo' ? Golpes.nuevo(ARMAS[q.arma].cat === 'Catana' ? 'catana' : 'palanca') : null, porHerir: 0, baja: 0, cae: 0, cadera: 0, blanco: null, revisa: 0, alerta: 0 };
@@ -209,7 +209,7 @@ const Equipo = (() => {
     camioneta: camioneta && { x: camioneta.x, z: camioneta.z, ang: camioneta.ang },
   });
 
-  const enPie = m => m.caido <= 0 && m.vida > 0;
+  const enPie = m => m.caido <= 0 && m.vida > 0 && !m.mutado;
   // quién guía a cada grupo. En el tuyo, nadie si mandas tú o el jefe cayó (te siguen a ti);
   // en el otro, su jefe y, si cae, el primero que siga en pie
   function jefeDe(g) {
@@ -218,8 +218,21 @@ const Equipo = (() => {
     return jefe && enPie(jefe) ? jefe : miembros.find(m => m.q.grupo === g && !m.q.camioneta && enPie(m)) || null;
   }
   const guia = () => miembros.length ? jefeDe(miembros[yo].q.grupo) : null;
-  const ofender = g => { if (hostil[g]) return false; hostil[g] = true; tRastreo = 0; return true; };
-  const amnistia = () => { hostil = [false, false]; };
+  // cada grupo persigue a quien le hizo daño (en una partida de uno, siempre tú)
+  const ofender = (g, por = yo) => { if (hostil[g] && culpable[g] === por) return false; hostil[g] = true; culpable[g] = por; rastreo[g] = null; tRastreo = 0; return true; };
+  const amnistia = por => { hostil = hostil.map((h, g) => h && por !== undefined && culpable[g] !== por); };
+  const culpables = () => hostil.map((h, g) => h ? culpable[g] : null);
+  const ponerCulpables = lista => lista.forEach((c, g) => { hostil[g] = c !== null; if (c !== null) culpable[g] = c; });
+  function presa(g) {
+    const i = culpable[g], J = ctx.J;
+    if (i === yo) return { i, p: J.auto ? V3(J.auto.x, Mundo.altura(J.auto.x, J.auto.z), J.auto.z) : J.pos, agachado: J.agachado };
+    return { i, p: miembros[i].p, agachado: miembros[i].agachado };
+  }
+  // el jefe de un grupo cuando lo lleva un jugador, sea de este equipo o de otro
+  const lider = g => miembros.find(o => o.q.jefeGrupo && o.q.grupo === g && (o.i === yo || o.remoto));
+  const techoDe = o => !o ? null : o.i === yo ? ctx.J.techo || ctx.J.sube : o.net?.techo || null;
+  // el coche en el que va el grupo: el tuyo si eres de él, o el de un jugador que conduzca
+  const cocheDe = g => ctx.J.auto && miembros[yo].q.grupo === g ? ctx.J.auto : miembros.find(o => o.remoto && o.q.grupo === g && o.net?.coche)?.p || null;
   // a quién puede herir una bala tuya: nunca a un menor
   const objetivos = () => miembros.filter(m => m.i !== yo && m.cuerpo && m.cuerpo.raiz.visible && enPie(m) && m.q.edad >= 18);
 
@@ -283,7 +296,7 @@ const Equipo = (() => {
   // cada uno toma un blanco distinto y, a igualdad, el de su sector
   function elegirBlanco(m, alcance, frente) {
     let mejor = null, nota = 1e9;
-    for (const z of ctx.zombis) {
+    for (const z of [...ctx.zombis, ...ctx.bestias()]) {
       if (!z.vivo || z.fis) continue;
       const dx = z.p.x - m.p.x, dz = z.p.z - m.p.z, d = Math.hypot(dx, dz);
       if (d >= alcance) continue;
@@ -320,10 +333,11 @@ const Equipo = (() => {
     const a = ARMAS[m.q.arma];
     if (m.contraTi) {
       m.contraTi = false;
-      if (Math.hypot(ctx.J.pos.x - m.p.x, ctx.J.pos.z - m.p.z) < 2.6 && Math.abs(ctx.J.pos.y - m.p.y) < 1.6) ctx.danar(45);
+      const P = presa(m.q.grupo);
+      if (Math.hypot(P.p.x - m.p.x, P.p.z - m.p.z) < 2.6 && Math.abs(P.p.y - m.p.y) < 1.6) ctx.danar(45, P.i);
       return ctx.sonido.tajo(m.p.distanceTo(ctx.J.pos));
     }
-    const cerca = ctx.zombis.filter(o => o.vivo && Math.hypot(o.p.x - m.p.x, o.p.z - m.p.z) < 2.6).slice(0, a.cat === 'Catana' ? 13 : 1);
+    const cerca = [...ctx.zombis, ...ctx.bestias()].filter(o => o.vivo && Math.hypot(o.p.x - m.p.x, o.p.z - m.p.z) < 2.6).slice(0, a.cat === 'Catana' ? 13 : 1);
     for (const o of cerca) if (Math.random() > .2) ctx.herir({ z: o, ...cabeza(o) }, V3(o.p.x - m.p.x, 0, o.p.z - m.p.z).normalize(), 120);
     ctx.sonido.tajo(m.p.distanceTo(ctx.J.pos));
   }
@@ -453,36 +467,35 @@ const Equipo = (() => {
   }
   // te buscan para matarte
   function cazar(m, turno, dt) {
-    const J = ctx.J, a = ARMAS[m.q.arma], filo = a.cal === 'filo';
-    const presa = J.auto ? V3(J.auto.x, Mundo.altura(J.auto.x, J.auto.z), J.auto.z) : J.pos;
-    const d = Math.hypot(presa.x - m.p.x, presa.z - m.p.z);
+    const a = ARMAS[m.q.arma], filo = a.cal === 'filo', P = presa(m.q.grupo), mapa = rastreo[m.q.grupo], objetivo = P.p;
+    const d = Math.hypot(objetivo.x - m.p.x, objetivo.z - m.p.z);
     let z = m.blanco;
     if (z && (!z.vivo || z.fis || Math.hypot(z.p.x - m.p.x, z.p.z - m.p.z) > 6)) z = null;
     m.revisa -= dt;
-    if (m.revisa <= 0) { m.revisa = azar(.3, .5); if (!z) z = elegirBlanco(m, filo ? 3 : 5, m.yaw); m.ve = d < 70 && seVe(m, { p: presa }); }
+    if (m.revisa <= 0) { m.revisa = azar(.3, .5); if (!z) z = elegirBlanco(m, filo ? 3 : 5, m.yaw); m.ve = d < 70 && seVe(m, { p: objetivo }); }
     m.blanco = z; m.agachado = false; m.alerta = 2;
     const cerca = filo ? 1.4 : 13 + (turno % 3) * 3;
     let meta = null;
     if (d > cerca || !m.ve) {
-      if ((d > 6 || !m.ve) && rastreo) {
+      if ((d > 6 || !m.ve) && mapa) {
         m.tMeta = (m.tMeta || 0) - dt;
-        if (!m.meta || m.tMeta <= 0 || Math.hypot(m.meta.x - m.p.x, m.meta.z - m.p.z) < .8) { m.tMeta = azar(.35, .55); m.meta = adelante(m.p, rastreo, presa); }
+        if (!m.meta || m.tMeta <= 0 || Math.hypot(m.meta.x - m.p.x, m.meta.z - m.p.z) < .8) { m.tMeta = azar(.35, .55); m.meta = adelante(m.p, mapa, objetivo); }
         meta = m.meta;
-      } else meta = presa;
-      if (d > 12 && rastreo) desatascar(m, dt, rastreo);
+      } else meta = objetivo;
+      if (d > 12 && mapa) desatascar(m, dt, mapa);
     }
     if (meta) mover(m, meta.x, meta.z, d > 6 ? 5.4 : 3.6, dt); else mover(m, m.p.x, m.p.z, 0, dt);
-    const quiere = z ? Math.atan2(z.p.x - m.p.x, z.p.z - m.p.z) : m.ve ? Math.atan2(presa.x - m.p.x, presa.z - m.p.z) : Math.atan2(m.vx, m.vz);
+    const quiere = z ? Math.atan2(z.p.x - m.p.x, z.p.z - m.p.z) : m.ve ? Math.atan2(objetivo.x - m.p.x, objetivo.z - m.p.z) : Math.atan2(m.vx, m.vz);
     if (z) return combatir(m, z, quiere, dt); // primero quitarse de encima a los infectados
     const dif = vuelta(quiere - m.yaw);
     m.yaw += Math.sign(dif) * Math.min(Math.abs(dif), Math.abs(dif) * dt * 7 + dt);
     const alcance = m.q.pulso ? 60 : 35, apunta = m.ve && d < alcance;
     m.apunta = Math.max(0, Math.min(1, m.apunta + (apunta && !filo && !m.recarga ? dt * 2.5 : -dt * 3)));
     if (filo) {
-      if (d < 2.2 && m.enfriar <= 0 && Math.abs(presa.y - m.p.y) < 1.6) { const mov = m.esgrima.atacar(); m.porHerir = mov.dur * (mov.claves[1][0] - .03); m.enfriar = mov.dur * azar(1.1, 1.5); m.contraTi = true; }
-    } else if (apunta && !m.recarga && m.enfriar <= 0 && m.apunta > .9 && Math.abs(dif) < .4 && m.cuerpo) tirarte(m, d);
+      if (d < 2.2 && m.enfriar <= 0 && Math.abs(objetivo.y - m.p.y) < 1.6) { const mov = m.esgrima.atacar(); m.porHerir = mov.dur * (mov.claves[1][0] - .03); m.enfriar = mov.dur * azar(1.1, 1.5); m.contraTi = true; }
+    } else if (apunta && !m.recarga && m.enfriar <= 0 && m.apunta > .9 && Math.abs(dif) < .4 && m.cuerpo) tirarte(m, d, P);
   }
-  function tirarte(m, d) {
+  function tirarte(m, d, P) {
     const a = ARMAS[m.q.arma], g = m.cuerpo.armas?.[0].g;
     m.enfriar = Math.max(.8, 2.4 / a.cad) * azar(1, 1.7);
     ctx.fogonazo(g ? g.localToWorld(V3(0, 5, g.userData.boca)) : V3(m.p.x, m.p.y + 1.4, m.p.z));
@@ -490,7 +503,7 @@ const Equipo = (() => {
     m.retro = 1;
     if (++m.tiros >= capacidad(m.q, m.q.arma)) { m.tiros = 0; m.recarga = .001; }
     // de lejos o si te agachas, fallan más
-    if (Math.random() < (m.q.pulso ? .75 : .45) * Math.max(.25, 1 - d / 80) * (ctx.J.agachado ? .6 : 1)) ctx.danar(a.per > 1 ? 40 : Math.max(18, Math.min(60, a.dano * .6)));
+    if (Math.random() < (m.q.pulso ? .75 : .45) * Math.max(.25, 1 - d / 80) * (P.agachado ? .6 : 1)) ctx.danar(a.per > 1 ? 40 : Math.max(18, Math.min(60, a.dano * .6)), P.i);
   }
 
   // decide qué hace un compañero en pie: a dónde va, a quién apunta y hacia dónde mira
@@ -581,23 +594,28 @@ const Equipo = (() => {
       const dx = n.x - m.p.x, dz = n.z - m.p.z;
       if (Math.hypot(dx, dz) > 8) { m.p.set(n.x, n.y, n.z); m.vx = m.vz = 0; }
       else { m.vx = dx * 9; m.vz = dz * 9; const k = Math.min(1, dt * 9); m.p.x += dx * k; m.p.z += dz * k; m.p.y = n.y; }
-      m.yaw = n.yaw; m.vida = n.vida; m.caido = n.vida > 0 ? 0 : Infinity; m.agachado = n.agachado; m.montado = false;
+      m.yaw = n.yaw; m.vida = n.vida; m.caido = n.vida > 0 ? 0 : Infinity; m.mutado = n.mutado; m.agachado = n.agachado; m.montado = n.montado;
       m.apunta = n.apunta;
     }
     const d = Math.hypot(m.p.x - J.pos.x, m.p.z - J.pos.z);
     if (d > 120) desvestir(m); else if (d < 95) vestir(m);
     m.retro = Math.max(0, m.retro - dt * 7); m.esgrima?.avanzar(dt);
     if (n && n.tiros !== m.tirosVistos) {
-      if (m.tirosVistos !== undefined && m.cuerpo) {
+      if (m.mutado) m.zarpa = .5;
+      else if (m.tirosVistos !== undefined && m.cuerpo) {
         if (m.esgrima) m.esgrima.atacar();
         else { m.retro = 1; const g = m.cuerpo.armas?.[0].g; ctx.fogonazo(g ? g.localToWorld(V3(0, 5, g.userData.boca)) : V3(m.p.x, m.p.y + 1.4, m.p.z)); ctx.sonido.tiroAliado(d); }
       }
       m.tirosVistos = n.tiros;
     }
-    dibujarMiembro(m, dt, t, false, null, !!n?.oculto, null, null);
+    dibujarMiembro(m, dt, t, false, null, !!(n?.oculto || n?.coche || m.mutado), null, null);
   }
   // en una partida ajena la camioneta va donde diga el anfitrión
-  function ponerCamioneta(x, z, ang) { if (!camioneta) return; Object.assign(camioneta, { x, z, ang }); Mundo.asentarCoche(camioneta); }
+  function ponerCamioneta(x, z, ang, v, torre) {
+    if (!camioneta || camioneta === ctx.J.auto || camioneta.conductor !== undefined) return;
+    Object.assign(camioneta, { x, z, ang, v }); Mundo.asentarCoche(camioneta); torreta.rotation.y = angTorreta = torre;
+    if (camioneta.sol && Math.hypot(x - camioneta.sol.x, z - camioneta.sol.z) > .05) Mundo.moverCoche(camioneta);
+  }
   function actualizar(dt, t) {
     const J = ctx.J;
     // el rumbo de cada grupo sigue la marcha de quien lo manda, no cada giro de la cámara
@@ -619,17 +637,21 @@ const Equipo = (() => {
       const radio = tPelea > 0 ? 14 : 9;
       const ojo = { p: V3(camioneta.x, Mundo.altura(camioneta.x, camioneta.z) + .3, camioneta.z) };
       // solo cuentan los que de verdad pueden llegar: los que se ven desde la camioneta
-      const amenaza = ctx.zombis.some(z => z.vivo && !z.fis && Math.hypot(z.p.x - camioneta.x, z.p.z - camioneta.z) < radio && seVe(ojo, z)) || (hostil[1] && Math.hypot(J.pos.x - camioneta.x, J.pos.z - camioneta.z) < 28);
+      const amenaza = ctx.zombis.some(z => z.vivo && !z.fis && Math.hypot(z.p.x - camioneta.x, z.p.z - camioneta.z) < radio && seVe(ojo, z)) || (hostil[1] && Math.hypot(presa(1).p.x - camioneta.x, presa(1).p.z - camioneta.z) < 28);
       // si la pelea no acaba nunca (de noche salen sin parar), suben y se abren paso
       tHuir -= dt;
       tPelea = amenaza && tHuir <= 0 ? 2.5 : tPelea - dt;
       tLarga = tPelea > 0 ? tLarga + dt : 0;
       if (tLarga > 20 && !hostil[1]) { tHuir = 25; tPelea = tLarga = 0; }
     }
-    // el camino hasta ti se rehace cuando te mueves
+    // el camino hasta el perseguido se rehace cuando se mueve
     if ((hostil[0] || hostil[1]) && (tRastreo -= dt) <= 0) {
       tRastreo = 3;
-      if (!rastreo || Math.hypot(J.pos.x - destinoRastreo.x, J.pos.z - destinoRastreo.z) > 10) { destinoRastreo = { x: J.pos.x, z: J.pos.z }; rastreo = trazarCampo(destinoRastreo); }
+      for (const g of [0, 1]) {
+        if (!hostil[g]) continue;
+        const P = presa(g).p, d = destinoRastreo[g];
+        if (!rastreo[g] || Math.hypot(P.x - d.x, P.z - d.z) > 10) { destinoRastreo[g] = { x: P.x, z: P.z }; rastreo[g] = trazarCampo(destinoRastreo[g]); }
+      }
     }
 
     const n = [0, 0];
@@ -645,8 +667,8 @@ const Equipo = (() => {
       const turno = m === jefe || aBordo || m.q.camioneta ? 0 : n[g]++;
       m.enfriar -= dt; m.inmune -= dt; m.retro = Math.max(0, m.retro - dt * 7); m.arriba = false;
       // si mandas tú y subes, los tuyos suben detrás; al bajar, bajan
-      const sube = mio && !hostil[g] && miembros[yo].q.jefeGrupo && J.techo && enPie(m) && !m.q.camioneta && !aBordo && !m.montado;
-      if (sube && (!m.azotea || m.azotea.baja)) subir(m, J.techo, turno);
+      const techo = techoDe(lider(g)), sube = !hostil[g] && techo?.base && enPie(m) && !m.q.camioneta && !aBordo && !m.montado;
+      if (sube && (!m.azotea || m.azotea.baja)) subir(m, techo, turno);
       else if (!sube && m.azotea && !m.azotea.baja) bajarDe(m);
       if (m.recarga > 0) { m.recarga += dt / (2.1 * (m.q.recarga || 1)); if (m.recarga >= 1) m.recarga = 0; }
       m.esgrima?.avanzar(dt);
@@ -656,11 +678,12 @@ const Equipo = (() => {
         if (m.caido <= 0) { m.vida = 40; ctx.decir(`${m.q.nombre} se levanta.`); }
       }
       // en el coche van contigo (los de la camioneta siguen en la suya)
-      if (J.auto && mio && !hostil[g] && !aBordo && !(m.q.camioneta && enPie(m))) { m.p.set(J.auto.x, Mundo.altura(J.auto.x, J.auto.z), J.auto.z); m.vx = m.vz = 0; m.blanco = null; if (m.cuerpo) m.cuerpo.raiz.visible = false; continue; }
+      const coche = cocheDe(g);
+      if (coche && !hostil[g] && !aBordo && !(m.q.camioneta && enPie(m))) { m.p.set(coche.x, Mundo.altura(coche.x, coche.z), coche.z); m.vx = m.vz = 0; m.blanco = null; if (m.cuerpo) m.cuerpo.raiz.visible = false; continue; }
       let d = Math.hypot(m.p.x - J.pos.x, m.p.z - J.pos.z);
       const ancla = jefe && m !== jefe ? jefe.p : mio ? J.pos : null;
       const conduce = m.q.camioneta && camioneta && enPie(m);
-      if (ancla && !aBordo && !conduce && !m.azotea && !hostil[g] && !(pasajero(m) && viajan()) && Math.hypot(m.p.x - ancla.x, m.p.z - ancla.z) > (m === jefe ? 90 : 40) && !(mio && (J.techo || J.sube)) && enPie(m)) {
+      if (ancla && !aBordo && !conduce && !m.azotea && !hostil[g] && !(pasajero(m) && viajan()) && Math.hypot(m.p.x - ancla.x, m.p.z - ancla.z) > (m === jefe ? 90 : 40) && !techoDe(lider(g)) && enPie(m)) {
         colocar(m, ancla.x + Math.sin(marcha[g].rumbo) * (5 + turno), ancla.z + Math.cos(marcha[g].rumbo) * (5 + turno)); d = Math.hypot(m.p.x - J.pos.x, m.p.z - J.pos.z); m.vx = m.vz = 0;
       }
       if (d > 120) desvestir(m); else if (d < 95) vestir(m);
@@ -669,7 +692,7 @@ const Equipo = (() => {
       else if (aBordo) enViaje(m, dt);
       else if (conduce) {
         // Born: al volante mientras haya que moverse; parado y con infectados, a la ametralladora
-        const tuyo = J.auto === camioneta;
+        const tuyo = J.auto === camioneta || camioneta.conductor !== undefined;
         m.vx = m.vz = 0; m.apunta = 0; m.blanco = null; m.montado = m.arriba = true; m.agachado = false;
         // con su jefe a pie lo sigue; con él en la caja va a Heppra, salvo que te esté esperando a ti
         const guiaN = marcha[1].jefe, aPie = !J.monta && !J.auto;
@@ -677,17 +700,17 @@ const Equipo = (() => {
         const faltan = tPelea > 0 || miembros.some(o => o.i !== yo && pasajero(o) && enPie(o) && !o.montado && Math.hypot(o.p.x - camioneta.x, o.p.z - camioneta.z) < 25);
         if (!tuyo) conducirSola(dt, faltan ? 'espera' : hostil[1] ? 'caza' : guiaN && !guiaN.montado ? guiaN.p : tuGrupo === 1 && aPie ? (guiaN ? 'espera' : J.pos) : null);
         m.tPuesto = (m.tPuesto || 0) - dt;
-        const aTi = !tuyo && hostil[1] && camioneta.v < .3 && Math.hypot(J.pos.x - camioneta.x, J.pos.z - camioneta.z) < 30 && seVe(m, { p: J.pos });
+        const P = hostil[1] ? presa(1) : null, aTi = !!P && !tuyo && camioneta.v < .3 && Math.hypot(P.p.x - camioneta.x, P.p.z - camioneta.z) < 30 && seVe(m, { p: P.p });
         const blanco = tuyo || camioneta.v < .3 ? elegirBlanco({ p: V3(camioneta.x, Mundo.altura(camioneta.x, camioneta.z), camioneta.z) }, 30, camioneta.ang + angTorreta) : null;
         if (m.tPuesto <= 0) { const antes = m.artillero; m.artillero = tuyo || (camioneta.v < .3 && (!!blanco || aTi)); if (antes !== m.artillero) m.tPuesto = 1.5; }
-        if (m.artillero && aTi && !blanco) angTorreta = Math.atan2(J.pos.x - camioneta.x, J.pos.z - camioneta.z) - camioneta.ang;
+        if (m.artillero && aTi && !blanco) angTorreta = Math.atan2(P.p.x - camioneta.x, P.p.z - camioneta.z) - camioneta.ang;
         if (m.artillero && (tuyo || camioneta.v < 1.2)) {
           const eje = enCaja(0, -1.05, 2.02);
           m.yaw = camioneta.ang + angTorreta;
           m.p.set(eje.x - Math.sin(m.yaw) * .42, eje.y - 1.12, eje.z - Math.cos(m.yaw) * .42);
           torretaManos = [torreta.localToWorld(V3(.17, -.02, -.16)), torreta.localToWorld(V3(-.17, -.02, -.16))];
           if (blanco && tTorreta <= 0) { disparoTorreta(cabeza(blanco).punto.setY(blanco.p.y + azar(1.1, 1.7))); tTorreta = .22; }
-          else if (aTi && tTorreta <= 0) { disparoTorreta(V3(J.pos.x + azar(-.6, .6), J.pos.y + azar(.6, 1.8), J.pos.z + azar(-.6, .6))); if (Math.random() < .12) ctx.danar(18); tTorreta = .22; }
+          else if (aTi && tTorreta <= 0) { disparoTorreta(V3(P.p.x + azar(-.6, .6), P.p.y + azar(.6, 1.8), P.p.z + azar(-.6, .6))); if (Math.random() < .12) ctx.danar(18, P.i); tTorreta = .22; }
         } else { oculto = true; m.p.set(camioneta.x, Mundo.altura(camioneta.x, camioneta.z), camioneta.z); m.yaw = camioneta.ang; }
       } else if (enPie(m)) {
         m.arriba = false;
@@ -705,7 +728,7 @@ const Equipo = (() => {
     if (camioneta && torreta && J.auto !== camioneta) torreta.rotation.y = angTorreta;
   }
   return {
-    ponerCamioneta, guia, jefeDe, viajan, asiento, puedeMontar, iniciar, limpiar, actualizar, estado, puedeUsar, capacidad, derribar, ofender, amnistia, objetivos, get hostil() { return hostil; }, herir, morder, blancos, disparoTorreta, enPie, mochila,
+    ponerCamioneta, culpables, ponerCulpables, get torre() { return angTorreta; }, guia, jefeDe, viajan, asiento, puedeMontar, iniciar, limpiar, actualizar, estado, puedeUsar, capacidad, derribar, ofender, amnistia, objetivos, get hostil() { return hostil.map((h, g) => h && culpable[g] === yo); }, herir, morder, blancos, disparoTorreta, enPie, mochila,
     get miembros() { return miembros; }, get yo() { return yo; }, get actual() { return miembros[yo]; }, get q() { return miembros[yo]?.q || ELENCO[0]; },
     get camioneta() { return camioneta; },
   };

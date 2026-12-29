@@ -644,10 +644,19 @@ const Mundo = (() => {
     }
     return mejor;
   }
+  // la ciudad es igual en todos los equipos: un coche se reconoce por dónde estaba aparcado
+  const idCoche = o => o.x.toFixed(1) + '|' + o.z.toFixed(1);
+  function cochePorId(id) {
+    const v = sueltos.find(q => q.id === id);
+    if (v) return v;
+    for (const t of trozos.values()) for (const o of t.cosas) if (o.tipo === 'coche' && !o.robado && idCoche(o) === id) return o;
+    return null;
+  }
+  const cochesMovidos = () => sueltos.filter(v => v.id !== 'born').map(v => [v.id, v.x, v.z, v.ang]);
   // convierte un auto estacionado en uno que se puede mover
   function tomarCoche(o) {
     if (o.g) { apagar(o.sol); o.sol = null; sueltos.splice(sueltos.indexOf(o), 1); return o; }
-    const v = montarCoche(o);
+    const v = montarCoche(o); v.id = idCoche(o);
     o.robado = true; apagar(o.sol); robados.push(o); rehacer(trozo(o.x, o.z));
     return v;
   }
@@ -1256,5 +1265,5 @@ const Mundo = (() => {
   // para las pruebas: el objeto o edificio más cercano que cumpla la condición
   function buscar(cumple, x = 0, z = 0) { let mejor = null, md = 1e9; for (const t of trozos.values()) for (const o of t.cosas) if (cumple(o)) { const d = Math.hypot(o.x - x, o.z - z); if (d < md) { md = d; mejor = o; } } return mejor; }
 
-  return { altura, normalSuelo, asentarCoche, moverCoche, crearCamioneta, trepable, buscar, cocheCerca, tomarCoche, soltarCoche, reiniciarCoches, accesoCerca, mundoDe, iniciar, actualizar, interior, empujar, plano, ocupado, rayo, cerca, zonaDe, aMundo, botin, fuegos, survivientes, HEPPRA, RIO, ANILLOS, MAT, lienzo, textura, normales, ruido, manchas, colorear };
+  return { altura, normalSuelo, asentarCoche, moverCoche, crearCamioneta, trepable, buscar, cocheCerca, tomarCoche, cochePorId, cochesMovidos, soltarCoche, reiniciarCoches, accesoCerca, mundoDe, iniciar, actualizar, interior, empujar, plano, ocupado, rayo, cerca, zonaDe, aMundo, botin, fuegos, survivientes, HEPPRA, RIO, ANILLOS, MAT, lienzo, textura, normales, ruido, manchas, colorear };
 })();

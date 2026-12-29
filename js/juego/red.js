@@ -14,9 +14,16 @@ const Red = (() => {
   // lo mío hacia los demás: el anfitrión a todos, un invitado al anfitrión
   const emitir = m => host ? aTodos(m) : enviar(alHost, m);
 
+  // a la vista mientras se juega, para pasárselo a quien quiera entrar
+  function rotulo() {
+    const e = document.getElementById('codigoPartida');
+    e.style.display = jugando ? 'block' : 'none';
+    e.querySelector('b').textContent = codigo;
+  }
   function salir() {
     const p = peer;
     peer = null; conexiones = []; alHost = null; jugando = false; miPersonaje = null; codigo = '';
+    rotulo();
     p?.destroy();
   }
   const fallo = e => ({
@@ -66,35 +73,46 @@ const Red = (() => {
     if (!host) return enviar(alHost, { t: 'elijo', i });
     if (!ocupados().includes(i)) { miPersonaje = i; sala(); }
   }
-  function bienvenida(c) { enviar(c, { t: 'empezar', i: c.personaje, dif, ...Juego.enRed.situacion() }); Juego.enRed.tomar(c.personaje); }
+  function bienvenida(c) { enviar(c, { t: 'empezar', i: c.personaje, dif, ...Juego.enRed.situacion(c.personaje) }); Juego.enRed.tomar(c.personaje); }
   function empezar(dificultad) {
     if (!host || miPersonaje === null) return;
     dif = dificultad;
-    avisar({ tipo: 'empezar', personaje: miPersonaje, dif, listo: () => { jugando = true; conexiones.forEach(c => c.personaje !== null && bienvenida(c)); } });
+    avisar({ tipo: 'empezar', personaje: miPersonaje, dif, listo: () => { jugando = true; rotulo(); conexiones.forEach(c => c.personaje !== null && bienvenida(c)); } });
   }
 
   // ---------- Mensajes ----------
   function recibirDeInvitado(c, m) {
     if (m.t === 'elijo') {
-      if (c.personaje !== null || !ELENCO[m.i] || ELENCO[m.i].camioneta || ocupados().includes(m.i)) return sala();
+      if (c.personaje !== null || !ELENCO[m.i] || ocupados().includes(m.i)) return sala();
       c.personaje = m.i; sala();
       if (jugando) bienvenida(c); // entra con la partida ya empezada
     } else if (!jugando || c.personaje === null) return;
     else if (m.t === 'yo') Juego.enRed.estadoDe(c.personaje, m.s);
     else if (m.t === 'golpe') { Juego.enRed.golpe(m); aTodos(m, c); }
     else if (m.t === 'mision') { Juego.enRed.mision(m.c); aTodos(m, c); }
+    else if (m.t === 'atropello') { Juego.enRed.atropello(m); aTodos(m, c); }
+    else if (m.t === 'nido') { Juego.enRed.nido(m.c, m.d); aTodos(m, c); }
+    else if (m.t === 'evento') { Juego.enRed.evento(m.c, m.s); aTodos(m, c); }
+    else if (m.t === 'humano') Juego.enRed.humano(m, m.bestia ? undefined : c.personaje);
+    else if (m.t === 'cai') Juego.enRed.cai(c.personaje, m.por);
     else if (m.t === 'oleada') Juego.enRed.oleada(m);
   }
   function recibirDeAnfitrion(m) {
     if (m.t === 'sala') avisar({ tipo: 'sala', codigo, host, usados: m.usados, mio: miPersonaje, jugadores: m.jugadores, jugando });
     else if (m.t === 'empezar') {
       miPersonaje = m.i;
-      avisar({ tipo: 'empezar', personaje: m.i, dif: m.dif, listo: () => { Juego.enRed.entrar(m); jugando = true; } });
+      avisar({ tipo: 'empezar', personaje: m.i, dif: m.dif, listo: () => { Juego.enRed.entrar(m); jugando = true; rotulo(); } });
     } else if (!jugando) return;
     else if (m.t === 'mundo') Juego.enRed.mundo(m);
     else if (m.t === 'golpe') Juego.enRed.golpe(m);
     else if (m.t === 'mision') Juego.enRed.mision(m.c);
     else if (m.t === 'mordida') Juego.enRed.mordida();
+    else if (m.t === 'dano') Juego.enRed.dano(m.n, m.por);
+    else if (m.t === 'aviso') Juego.enRed.aviso(m.texto);
+    else if (m.t === 'logro') Juego.enRed.logro(m.que);
+    else if (m.t === 'atropello') Juego.enRed.atropello(m);
+    else if (m.t === 'nido') Juego.enRed.nido(m.c, m.d);
+    else if (m.t === 'evento') Juego.enRed.evento(m.c, m.s);
   }
 
   // doce veces por segundo
@@ -105,7 +123,10 @@ const Red = (() => {
     else enviar(alHost, { t: 'yo', s: Juego.enRed.miEstado() });
   }
   addEventListener('pagehide', salir); // cerrar la pestaña avisa a los demás
-  const mordida = personaje => enviar(conexiones.find(c => c.personaje === personaje), { t: 'mordida' });
+  // lo que el anfitrión le manda a un solo jugador
+  const a = (personaje, m) => enviar(conexiones.find(c => c.personaje === personaje), m);
+  const mordida = i => a(i, { t: 'mordida' }), dano = (i, n, por) => a(i, { t: 'dano', n, por });
+  const aviso = (i, texto) => a(i, { t: 'aviso', texto }), logro = (i, que) => a(i, { t: 'logro', que });
 
-  return { crear, unirse, salir, elegir, empezar, latido, emitir, mordida, activa, cliente, get codigo() { return codigo; }, get jugando() { return jugando; } };
+  return { crear, unirse, salir, elegir, empezar, latido, emitir, mordida, dano, aviso, logro, activa, cliente, get codigo() { return codigo; }, get jugando() { return jugando; } };
 })();

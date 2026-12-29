@@ -94,7 +94,7 @@ const Cine = (() => {
             vec3 c = texture2D(color,vUv).rgb;
             vec3 p = sitio(vUv);
             float ruido = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056,.00583715))));
-            if (-p.z < 60.) {
+            if (fuerza > 0. && -p.z < 60.) {
               vec2 px = 1./tam;
               vec3 a = sitio(vUv+vec2(px.x,0.))-p, b = p-sitio(vUv-vec2(px.x,0.));
               vec3 e = sitio(vUv+vec2(0.,px.y))-p, f = p-sitio(vUv-vec2(0.,px.y));

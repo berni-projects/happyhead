@@ -13,11 +13,13 @@ const ZONAS = [
 // ---------- Opciones (se guardan) ----------
 const OPCIONES = [
   ['calidad', 'Calidad gráfica', 'Alta'],
+  ['auto', 'Optimizador automático', true],
+  ['fps', 'Mostrar FPS', false],
   ['general', 'Volumen general', 8], ['musica', 'Música y ambiente', 6], ['efectos', 'Efectos', 8], ['brillo', 'Brillo', 5],
   ['sangre', 'Sangre y gore', true], ['grano', 'Grano de película (menús)', true], ['lluvia', 'Lluvia (menús)', true],
   ['temblor', 'Temblor de cámara', true], ['subs', 'Subtítulos', true],
 ];
-const CALIDADES = ['Baja', 'Media', 'Alta'];
+const CALIDADES = ['Mínima', 'Baja', 'Media', 'Alta'];
 const leer = (k, def) => { try { return JSON.parse(localStorage.getItem(k)) ?? def; } catch { return def; } };
 const guardar = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { } };
 const cfg = { ...Object.fromEntries(OPCIONES.map(([k, , v]) => [k, v])), ...leer('hh.opciones', {}) };
@@ -30,7 +32,7 @@ function aplicar() {
   stage.classList.toggle('sin-grano', !cfg.grano);
   stage.classList.toggle('sin-subs', !cfg.subs);
   Fondo.lluvia = cfg.lluvia;
-  Juego.ajustar({ sangre: cfg.sangre, temblor: cfg.temblor, calidad: cfg.calidad });
+  Juego.ajustar({ sangre: cfg.sangre, temblor: cfg.temblor, calidad: cfg.calidad, auto: cfg.auto, fps: cfg.fps });
   for (const fila of $('#opciones').children) {
     const v = cfg[fila.dataset.k];
     fila.querySelector('.valor b').textContent = typeof v === 'boolean' ? (v ? 'Sí' : 'No') : typeof v === 'string' ? v : '▮'.repeat(v) + '▯'.repeat(10 - v);
@@ -39,7 +41,7 @@ function aplicar() {
 }
 function cambiar(fila, d) {
   const k = fila.dataset.k;
-  cfg[k] = typeof cfg[k] === 'boolean' ? !cfg[k] : k === 'calidad' ? CALIDADES[(CALIDADES.indexOf(cfg[k]) + d + 3) % 3] : Math.max(0, Math.min(10, cfg[k] + d));
+  cfg[k] = typeof cfg[k] === 'boolean' ? !cfg[k] : k === 'calidad' ? CALIDADES[(CALIDADES.indexOf(cfg[k]) + d + CALIDADES.length) % CALIDADES.length] : Math.max(0, Math.min(10, cfg[k] + d));
   aplicar(); Audio8.mover();
 }
 for (const [k, nombre] of OPCIONES) {
@@ -196,7 +198,6 @@ function pintarOnline(a) {
   const caja = $('#redPersonajes'), foco = document.activeElement?.dataset.r;
   caja.innerHTML = '';
   ELENCO.forEach((q, i) => {
-    if (q.camioneta) return; // la camioneta la conduce el juego
     const b = document.createElement('button'), mio = a.mio === i;
     b.dataset.nav = ''; b.dataset.r = i; b.textContent = q.nombre;
     b.className = mio ? 'mio' : a.usados.includes(i) ? 'usado' : '';
