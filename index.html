@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HAPPY HEAD</title>
+<link rel="stylesheet" href="css/ui.css">
+</head>
+<body>
+
+<!-- Símbolo de la marca: la cabeza feliz -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="cabeza" viewBox="0 0 200 220">
+    <path fill="#f2c200" d="M100 6C47 6 8 47 8 100c0 46 30 82 72 91v17c0 6 9 6 9 0v-15q11 2 22 0v7c0 6 8 6 8 0v-9c43-9 73-45 73-91C192 47 153 6 100 6Z"/>
+    <path fill="#a3121a" d="M138 12c-5 18 8 24 2 40-4 12 6 17 8 5 2-10 9-7 8 6-1 18 12 22 11 4-1-9 9-6 10 9 1 9 9 12 12 9C181 50 163 24 138 12Z"/>
+    <path fill="#0b0b09" d="M57 56c12-3 20 12 18 30s-20 20-23 2c-2-13-3-30 5-32Zm75 8 8 12 10-10 7 7-10 10 11 10-7 8-11-11-10 11-8-8 11-10-9-11Z"/>
+    <path fill="#0b0b09" d="M34 112c36 30 98 30 134-4 3 46-31 70-68 70s-68-24-66-66Z"/>
+    <path fill="#e8e2d0" d="m47 125 10 6-3 14-8-9Zm17 10 13 4-3 19-9-8Zm21 6 14 1-4 17-9-3Zm22 1 13-2 1 14-10 8Zm21-5 12-5-2 15-7 6Zm19-9 9-7-4 16ZM66 165l8-12 8 17Zm29 8 7-13 8 12Zm27-2 6-14 8 7Z"/>
+    <path stroke="#0b0b09" stroke-width="4" fill="none" d="m24 101 20 18m-22-4 12-13m132 2 16-14m-9 0 4 14"/>
+  </symbol>
+</svg>
+
+<canvas id="juego"></canvas>
+<div id="stage">
+  <canvas id="fondo" width="1920" height="1080"></canvas>
+
+  <!-- AVISO -->
+  <section class="screen activa" data-screen="aviso">
+    <div class="aviso">
+      <div class="sello">18+</div>
+      <h2>Contenido para adultos</h2>
+      <p>Este juego contiene violencia extrema, sangre, desmembramiento, lenguaje fuerte y temas que pueden afectar a algunas personas. Incluye luces intermitentes.</p>
+      <button data-nav data-go="titulo" class="boton">Entiendo. Entrar</button>
+    </div>
+  </section>
+
+  <!-- MENÚ PRINCIPAL -->
+  <section class="screen" data-screen="titulo">
+    <header class="marca">
+      <svg class="marca-cabeza"><use href="#cabeza"/></svg>
+      <h1><span data-t="HAPPY">HAPPY</span><span data-t="HEAD">HEAD</span></h1>
+      <p class="lema">Sonríe. Ya no duele.</p>
+    </header>
+    <nav class="menu">
+      <button data-nav data-act="continuar" id="btnContinuar" data-info="No hay ninguna partida guardada.">Continuar</button>
+      <button data-nav data-go="dificultad" data-info="Empieza la primera noche en Barrio Sur.">Nueva partida</button>
+      <button data-nav data-go="online" data-info="Juega con otros: uno crea la sala y los demás entran con el código.">Jugar online</button>
+      <button data-nav data-go="mapa" data-info="La ciudad, sus zonas y el complejo Heppra.">Mapa</button>
+      <button data-nav data-go="misiones" data-info="Lo que te queda por hacer y lo que ya conseguiste.">Logros</button>
+      <button data-nav data-go="historia" data-info="Qué hizo Happy Head, y las cintas que hayas encontrado.">La historia</button>
+      <button data-nav data-go="arsenal" data-info="Todo lo que sirve para borrar una sonrisa.">Arsenal</button>
+      <button data-nav data-go="opciones" data-info="Audio, imagen, violencia y accesibilidad.">Opciones</button>
+      <button data-nav data-go="creditos" data-info="Quién está detrás.">Créditos</button>
+    </nav>
+    <p class="info" id="info"></p>
+    <aside class="anuncio">
+      <svg><use href="#cabeza"/></svg>
+      <div><b>Happy Head® · desde 1960</b>Una pastilla. Felices, optimistas, llenos de energía.<i>Una dosis basta. No tome dos.</i></div>
+    </aside>
+  </section>
+
+  <!-- DIFICULTAD -->
+  <section class="screen panel" data-screen="dificultad">
+    <h2 class="titulo">¿Cuánto quieres sufrir?</h2>
+    <div class="cartas">
+      <button data-nav class="carta" data-dif="Paciente"><em>I</em><b>Paciente</b><p>Los infectados son lentos. Hay munición y vendas.</p><span>Para vivir la historia</span></button>
+      <button data-nav class="carta" data-dif="Síntoma"><em>II</em><b>Síntoma</b><p>Te oyen. Corren. Cada bala cuenta.</p><span>Como fue pensado</span></button>
+      <button data-nav class="carta" data-dif="Terminal"><em>III</em><b>Terminal</b><p>Una mordida y la sonrisa empieza. Sin marcador en pantalla, sin segundas oportunidades.</p><span>Muerte permanente</span></button>
+    </div>
+  </section>
+
+  <!-- PERSONAJES -->
+  <section class="screen panel" data-screen="equipo">
+    <h2 class="titulo">Elige quién eres</h2>
+    <div class="equipos" id="equipos"></div>
+  </section>
+
+  <!-- HISTORIA -->
+  <section class="screen panel" data-screen="historia">
+    <h2 class="titulo">La pastilla de la felicidad</h2>
+    <div class="historia">
+      <div>
+        <p><b>1960.</b> La empresa Happy Head fabrica unas pastillas que disparan la toxina de la felicidad. Una pequeña dosis, y quien la toma es feliz, optimista y no para quieto.</p>
+        <p><b>Diez años después</b> la pastilla mata. Pero la hiperactividad no se apaga: el cuerpo sigue en pie, un cadáver con hambre.</p>
+        <p><b>Quien tomó más de una dosis</b> no solo se levanta: muta.</p>
+        <p><b>Muerden.</b> Y con la mordida te pasan lo que llevan en la sangre.</p>
+        <p><b>Septiembre de 1977.</b> Hace dos meses cayó de golpe la ciudad entera. Queda un refugio: Heppra, al noreste.</p>
+      </div>
+      <div><h3>Cintas del doctor <small id="nCintas"></small></h3><div id="cintas"></div></div>
+    </div>
+    <div class="botones">
+      <button data-nav class="boton" id="btnEmpezar">Empezar</button>
+      <button data-nav class="boton" data-go="volver-mapa" id="btnVolverHistoria">Volver</button>
+    </div>
+  </section>
+
+  <!-- ONLINE -->
+  <section class="screen panel" data-screen="online">
+    <h2 class="titulo">Jugar online</h2>
+    <div id="redInicio">
+      <button data-nav class="boton" id="btnCrear">Crear partida</button>
+      <p class="red-o">o entra en la de otra persona</p>
+      <input id="codigoRed" maxlength="5" placeholder="CÓDIGO" autocomplete="off" spellcheck="false">
+      <button data-nav class="boton hueco" id="btnUnirse">Unirme</button>
+    </div>
+    <div id="redSala">
+      <p class="red-o">Código de la partida</p>
+      <b id="codigoSala"></b>
+      <p class="red-o" id="redCuantos"></p>
+      <div id="redPersonajes"></div>
+      <button data-nav class="boton hueco" id="btnDifRed">Dificultad: Síntoma</button>
+      <button data-nav class="boton" id="btnEmpezarRed">Empezar</button>
+    </div>
+    <p id="redEstado"></p>
+    <button data-nav class="boton hueco" data-go="titulo">Volver</button>
+  </section>
+
+  <!-- MAPA -->
+  <section class="screen" data-screen="mapa">
+    <div class="visor-mapa" id="visorMapa">
+      <div class="mapa" id="lienzoMapa">
+        <img src="assets/mapa.jpg" alt="Mapa de la ciudad y el complejo Heppra" draggable="false">
+        <div id="zonas"></div>
+        <div id="retosMapa"></div>
+        <div id="gente"></div>
+        <div id="destino"></div>
+        <div id="aqui"><i></i><span>Tú</span></div>
+      </div>
+      <p class="mandos">Arrastra o WASD para mover · Rueda para acercar · Clic para marcar destino · Clic derecho borra la marca · C centra en ti · M o Esc cierra</p>
+    </div>
+    <aside class="ficha">
+      <h2 class="titulo">Cuarentena</h2>
+      <p class="amenaza" id="zAmenaza"></p>
+      <h3 id="zNombre"></h3>
+      <p id="zTexto"></p>
+      <dl><dt>Infectados</dt><dd id="zInf"></dd><dt>Recurso</dt><dd id="zRec"></dd><dt>Acceso</dt><dd id="zAcc"></dd></dl>
+      <p class="nota">Para llegar tienes que ir por tu cuenta: a pie o en un coche robado.</p>
+      <button data-nav class="boton" data-go="volver-mapa" id="btnCerrarMapa">Volver</button>
+    </aside>
+  </section>
+
+  <!-- ARSENAL -->
+  <section class="screen panel" data-screen="arsenal">
+    <h2 class="titulo">Arsenal</h2>
+    <div class="arsenal">
+      <div class="lista" id="armas"></div>
+      <div class="vitrina">
+        <div id="aDibujo"></div>
+        <h3 id="aNombre"></h3>
+        <p id="aTexto"></p>
+        <div id="aStats"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MISIONES Y LOGROS -->
+  <section class="screen panel" data-screen="misiones">
+    <h2 class="titulo">Misiones y logros</h2>
+    <div class="retos">
+      <div><h3>Misiones <small id="nota-mision"></small></h3><div id="misiones"></div></div>
+      <div><h3>Logros <small id="nLogros"></small></h3><div class="logros" id="logros"></div></div>
+    </div>
+    <button data-nav class="boton" data-go="volver-mapa">Volver</button>
+  </section>
+
+  <!-- OPCIONES -->
+  <section class="screen panel" data-screen="opciones">
+    <h2 class="titulo">Opciones</h2>
+    <div class="opciones" id="opciones"></div>
+  </section>
+
+  <!-- CRÉDITOS -->
+  <section class="screen panel" data-screen="creditos">
+    <h2 class="titulo">Créditos</h2>
+    <div class="creditos">
+      <p><b>Happy Head</b>Un juego de supervivencia para adultos</p>
+      <p><b>Dirección</b>Tú</p>
+      <p><b>Interfaz y código</b>Claude</p>
+      <p><b>Ningún paciente</b>se quejó del tratamiento</p>
+    </div>
+  </section>
+
+  <!-- HUD -->
+  <section class="screen" data-screen="hud">
+    <div id="sangre"></div>
+    <div id="salpicaduras"></div>
+    <div id="lente"></div>
+    <div id="optico"><svg viewBox="-260 -260 520 520">
+      <g fill="none" stroke="#ff2a1a" stroke-linecap="round"><circle r="64" stroke-width="4" stroke-dasharray="70 30.5" stroke-dashoffset="35"/><path d="M0 -92V-64M0 64V92M-92 0H-64M64 0H92" stroke-width="5"/></g>
+      <circle r="6" fill="#ff2a1a"/>
+    </svg></div>
+    <div id="visor"><svg viewBox="-500 -500 1000 1000">
+      <g stroke="#050505" stroke-width="2.2" fill="none"><path d="M-500 0H-9M9 0H500M0 -500V-9M0 9V500"/><path d="M-36 70H36"/><path d="M-26 140H26"/><path d="M-16 210H16"/></g>
+      <g stroke="#050505" stroke-width="11"><path d="M-500 0H-240M240 0H500M0 290V500"/></g>
+      <g fill="#050505"><circle cx="-200" cy="0" r="4"/><circle cx="-160" cy="0" r="4"/><circle cx="-120" cy="0" r="4"/><circle cx="-80" cy="0" r="4"/><circle cx="-40" cy="0" r="4"/><circle cx="40" cy="0" r="4"/><circle cx="80" cy="0" r="4"/><circle cx="120" cy="0" r="4"/><circle cx="160" cy="0" r="4"/><circle cx="200" cy="0" r="4"/><circle cx="0" cy="40" r="4"/><circle cx="0" cy="80" r="4"/><circle cx="0" cy="120" r="4"/><circle cx="0" cy="160" r="4"/><circle cx="0" cy="200" r="4"/><circle cx="0" cy="240" r="4"/></g><circle r="2.6" fill="#ff2a1a"/>
+    </svg></div>
+    <div class="cuadrilla" id="cuadrilla"></div>
+    <div class="objetivo" id="objetivo"><small>Objetivo</small><b id="hObjetivo"></b><span id="hZona"></span></div>
+    <div class="radar" id="radar"><canvas id="radarLienzo" width="250" height="250"></canvas><i class="yo"></i></div>
+    <div class="mira" id="mira"><i></i><i></i><i></i><i></i></div>
+    <div id="marca">✕</div>
+    <p id="accion"></p>
+    <div class="vida" id="vida">
+      <svg class="cara"><use href="#cabeza"/></svg>
+      <div>
+        <svg class="ecg" viewBox="0 0 300 60" preserveAspectRatio="none"><path d="M0 30H60l8-6 8 6h14l8-26 10 46 8-20h30l8-6 8 6h60l8-26 10 46 8-20H300"/></svg>
+        <div class="barra"><i id="hVida"></i></div>
+        <small>Pulso <b id="hPulso">72</b> · Infección <b id="hInf">0%</b></small>
+      </div>
+    </div>
+    <div class="municion" id="municion">
+      <img id="hIcono" alt="">
+      <p><b id="hBalas">17</b><span id="hReserva">/ 34</span></p>
+      <small id="hNombre"></small>
+      <div class="ranuras" id="ranuras"></div>
+    </div>
+    <p class="sub" id="sub"></p>
+    <p id="pista">Haz clic para tomar el control</p>
+    <p class="ayuda">WASD mover · Shift correr · Clic disparar · Clic derecho apuntar · R recargar · E usar · J misiones y logros · F linterna · V patear · C agacharse · 1–9 / rueda armas · M mapa y marcar destino · Esc pausa</p>
+  </section>
+  <!-- PAUSA -->
+  <section class="screen velo" data-screen="pausa">
+    <h2 class="titulo">Pausa</h2>
+    <nav class="menu centrado">
+      <button data-nav data-go="hud">Reanudar</button>
+      <button data-nav data-go="mapa">Mapa</button>
+      <button data-nav data-go="misiones">Misiones y logros</button>
+      <button data-nav data-go="historia">La historia</button>
+      <button data-nav data-go="arsenal">Arsenal</button>
+      <button data-nav data-go="opciones">Opciones</button>
+      <button data-nav data-go="titulo">Salir al menú</button>
+    </nav>
+  </section>
+
+  <!-- MUERTE -->
+  <section class="screen muerte" data-screen="muerte">
+    <svg><use href="#cabeza"/></svg>
+    <h2>Ahora eres feliz</h2>
+    <p>El contagio ya corre por tu sangre.</p>
+    <p id="mStats"></p>
+    <div>
+      <button data-nav class="boton" data-act="reintentar">Volver a intentarlo</button>
+      <button data-nav class="boton hueco" data-go="titulo">Rendirse</button>
+    </div>
+  </section>
+
+  <div id="logro"></div>
+  <div id="cargando"><svg><use href="#cabeza"/></svg><b>Levantando las ruinas…</b></div>
+  <div class="guia" id="guia"><kbd>↑↓←→</kbd> Mover <kbd>Enter</kbd> Elegir <kbd>Esc</kbd> Volver</div>
+  <div id="grano"></div>
+  <div id="vineta"></div>
+</div>
+
+<script src="vendor/three.min.js"></script>
+<script src="vendor/BufferGeometryUtils.js"></script>
+<script src="vendor/CopyShader.js"></script>
+<script src="vendor/LuminosityHighPassShader.js"></script>
+<script src="vendor/SMAAShader.js"></script>
+<script src="vendor/EffectComposer.js"></script>
+<script src="vendor/RenderPass.js"></script>
+<script src="vendor/ShaderPass.js"></script>
+<script src="vendor/UnrealBloomPass.js"></script>
+<script src="vendor/SMAAPass.js"></script>
+<script src="vendor/RGBELoader.js"></script>
+<script src="vendor/SimplexNoise.js"></script>
+<script src="vendor/SSAOShader.js"></script>
+<script src="vendor/SSAOPass.js"></script>
+<script src="js/recursos.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/fondo.js"></script>
+<script src="js/datos.js"></script>
+<script src="js/juego/dia.js"></script>
+<script src="js/juego/cine.js"></script>
+<script src="js/juego/epoca.js"></script>
+<script src="js/juego/mundo.js"></script>
+<script src="js/juego/armas3d.js"></script>
+<script src="js/juego/escultura.js"></script>
+<script src="js/juego/zombis.js"></script>
+<script src="js/juego/elenco.js"></script>
+<script src="js/juego/golpes.js"></script>
+<script src="js/juego/personas.js"></script>
+<script src="js/juego/gore.js"></script>
+<script src="js/juego/fisica.js"></script>
+<script src="js/juego/cabina.js"></script>
+<script src="js/juego/equipo.js"></script>
+<script src="js/juego/misiones.js"></script>
+<script src="vendor/peerjs/peerjs.min.js"></script>
+<script src="js/juego/red.js"></script>
+<script src="js/juego/motor.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>
