@@ -1714,7 +1714,7 @@ const Juego = (() => {
     for (const s of Mundo.survivientes) delete s.vida;
     J.vida = e.vida; bajas = e.bajas;
     const mio = estado?.equipo ? estado.equipo.miembros[estado.equipo.yo] : e;
-    municion = { ...mio.municion }; inventario = mio.inventario.map(s => ({ ...s }));
+    municion = { ...mio.municion }; inventario = mio.inventario.filter(s => !q.veta?.includes(ARMAS[s.id].cat)).map(s => ({ ...s }));
     for (const id of e.tomados) if (Mundo.botin[id]) Mundo.botin[id].tomado = true;
     // cada grupo sale de su barrio
     const CASA = ['Barrio Sur', 'Barrio Norte'];
@@ -1723,7 +1723,7 @@ const Juego = (() => {
     colocar(sx, sz);
     J.yaw = estado ? e.yaw : Math.atan2(J.pos.x, J.pos.z) + 1.25;
     Equipo.iniciar(contexto(), q === ELENCO[0] ? 0 : ELENCO.indexOf(q), estado?.equipo && JSON.parse(JSON.stringify(estado.equipo)), J.pos.x, J.pos.z, ox, oz);
-    empunar(mio.actual);
+    empunar(Math.min(mio.actual, inventario.length - 1));
     Misiones.iniciar(contextoMisiones(), estado?.misiones);
     const caja = Equipo.camioneta;
     if (q.camioneta && !estado) { J.pos.set(caja.x, suelo(caja.x, caja.z), caja.z); subirAuto(caja); }

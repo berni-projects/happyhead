@@ -24,8 +24,8 @@ const ELENCO = [
   { clave: 'tomas', nombre: 'Tomás', sexo: 'm', edad: 28, grupo: 1, rol: 'Ex soldado · fusil', texto: 'Personaje provisional. Volvió del servicio con su fusil y recarga deprisa.',
     arma: 13, balas: 120, ojo: 1.72, recarga: .65,
     piel: 0xb47c58, pelo: 0x241408, peinado: 'corto', ojos: 0x3a2a14, bigote: true, barba: .25, esc: 1.03, gordo: 1, camisa: 0x4a5436, chaqueta: 0x3c4228, pantalon: 0x3a3c28, zapatos: 0x1a120a, reloj: true, cartuchera: true, panuelo: 0x4a4a2a, guantes: 0x1a160e, botas: 0x1a120a, rodilleras: true, mochila: 0x3a4028, sem: 37 },
-  { clave: 'bistoc', nombre: 'Bistoc', sexo: 'm', edad: 33, grupo: 0, jefeGrupo: true, grande: true, rol: 'Jefe del sur · cualquier arma', texto: 'Nadie lo nombró jefe: se puso delante y los del sur lo siguieron. Maneja cualquier arma y aguanta lo que le echen.',
-    arma: 13, balas: 150, extras: [[3, 35], [20, 0], [21, 0]], todas: true, resiste: .65, ojo: 1.8,
+  { clave: 'bistoc', nombre: 'Bistoc', sexo: 'm', edad: 33, grupo: 0, jefeGrupo: true, grande: true, rol: 'Jefe del sur · armas de fuego', texto: 'Nadie lo nombró jefe: se puso delante y los del sur lo siguieron. Maneja cualquier arma de fuego y aguanta lo que le echen.',
+    arma: 13, balas: 150, extras: [[3, 35]], todas: true, veta: ['Catana', 'Palanca'], resiste: .65, ojo: 1.8,
     piel: 0xa86e4a, pelo: 0x140c06, peinado: 'corto', volumen: .008, tupe: true, ojos: 0x4a6a80, barba: .9, mandibula: true, puro: true, esc: 1.13, gordo: 1.07, ancho: 1.22, brazote: 1.3, pecho: true, fuerte: true, camisa: 0x1c1c1e, chaqueta: 0x5c140e, sinMangas: true, cuelloPiel: 0xcdb892, pantalon: 0x2a2c24, zapatos: 0x1a120a, panuelo: 0xb81c10, cartuchera: true, guantes: 0x120c08, botas: 0x1a100a, rodilleras: true, reloj: true, sangre: true, sem: 53 },
 ];
 const GRUPOS = ['Los del Sur', 'Los del Norte'];

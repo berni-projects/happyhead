@@ -13,7 +13,7 @@ const Equipo = (() => {
   const nuevaMarcha = rumbo => ({ rumbo, previo: null, migas: [], jefe: null });
   let ctx, miembros = [], yo = 0, camioneta = null, torreta = null, tTorreta = 0, angTorreta = 0;
 
-  const puedeUsar = (q, id) => q.todas ? true : ARMAS[id].unica ? q.arma === id : !q.usa || q.usa.includes(ARMAS[id].cat);
+  const puedeUsar = (q, id) => q.veta?.includes(ARMAS[id].cat) ? false : q.todas ? true : ARMAS[id].unica ? q.arma === id : !q.usa || q.usa.includes(ARMAS[id].cat);
   const capacidad = (q, id) => ARMAS[id].carg * (q.dual ? 2 : 1);
   const poseDe = q => { const a = ARMAS[q.arma]; return a.cal === 'filo' ? 'melee' : q.dual ? 'dual' : a.cat === 'Pistola' || a.cat === 'Revólver' ? 'arma' : 'largo'; };
   function mochila(q) {
@@ -174,7 +174,7 @@ const Equipo = (() => {
     hostil = estado?.hostil?.slice() || [false, false]; culpable = [yo, yo]; rastreo = [null, null]; tRastreo = tPelea = tLarga = tHuir = tEspera = 0;
     miembros = ELENCO.map((q, i) => {
       const g = estado?.miembros[i];
-      return { i, q, p: V3(g?.x ?? x, 0, g?.z ?? z), yaw: 0, vida: g?.vida ?? 100, inmune: 0, azotea: null, caido: g?.caido ?? 0, ...(g ? { inventario: g.inventario, municion: g.municion, actual: g.actual } : mochila(q)), fase: i, enfriar: 0, cuerpo: null, agachado: false, vx: 0, vz: 0, apunta: 0, retro: 0, recarga: 0, tiros: 0, esgrima: ARMAS[q.arma].cal === 'filo' ? Golpes.nuevo(ARMAS[q.arma].cat === 'Catana' ? 'catana' : 'palanca') : null, porHerir: 0, baja: 0, cae: 0, cadera: 0, blanco: null, revisa: 0, alerta: 0 };
+      return { i, q, p: V3(g?.x ?? x, 0, g?.z ?? z), yaw: 0, vida: g?.vida ?? 100, inmune: 0, azotea: null, caido: g?.caido ?? 0, ...(g ? { inventario: g.inventario.filter(s => !q.veta?.includes(ARMAS[s.id].cat)), municion: g.municion, actual: 0 } : mochila(q)), fase: i, enfriar: 0, cuerpo: null, agachado: false, vx: 0, vz: 0, apunta: 0, retro: 0, recarga: 0, tiros: 0, esgrima: ARMAS[q.arma].cal === 'filo' ? Golpes.nuevo(ARMAS[q.arma].cat === 'Catana' ? 'catana' : 'palanca') : null, porHerir: 0, baja: 0, cae: 0, cadera: 0, blanco: null, revisa: 0, alerta: 0 };
     });
     const mio = miembros[yo].q.grupo, punto = [], yaw = [];
     punto[mio] = { x, z }; punto[1 - mio] = { x: otroX ?? x, z: otroZ ?? z };
