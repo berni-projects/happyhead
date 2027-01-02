@@ -325,8 +325,47 @@ const Audio8 = (() => {
     for (let i = 0, g = .05; i < 3; i++, g *= .55) { const fr = al(3600, 4600); osc(c, s + i * al(.09, .13), .07, 'triangle', fr, fr * .98, g, .001); }
   }
 
+  // fanfarria de la presentación: subida, golpes, metales, coro y remate en 5,4 s. Devuelve cómo cortarla.
+  function presentacion() {
+    if (!ctx) return () => { };
+    const t = ctx.currentTime + .05, salida = ctx.createGain();
+    salida.gain.value = 1.8; salida.connect(efectos); // el compresor general evita que sature
+    const sala = reverberacion(3.2, 3200, salida);
+    const p = punto(0, 17000, .6, salida, sala);
+    // subida
+    soplo(p, t, 1.65, 'bandpass', 200, 6000, 1.5, .5, 1.5, rosa);
+    osc(p, t, 1.65, 'sawtooth', 55, 220, .12, 1.4);
+    // golpes de timbal: uno por cada palabra
+    for (const [s, g] of [[1.6, 1], [2.5, .7], [3.8, .6], [5.4, 1.2]]) {
+      osc(p, t + s, 1.6 * g + .4, 'sine', 110, 32, g, .005);
+      soplo(p, t + s, 1.4 * g + .3, 'lowpass', 2400, 80, .7, g * .8, .004, marron);
+      soplo(p, t + s, .5, 'highpass', 3000, 5000, .7, g * .3);
+    }
+    // metales: re menor que resuelve en re mayor
+    const acorde = (s, dur, notas) => {
+      for (const f of notas) for (const k of [.995, 1.005]) {
+        const filtro = ctx.createBiquadFilter();
+        filtro.type = 'lowpass'; filtro.connect(p);
+        filtro.frequency.setValueAtTime(300, t + s); filtro.frequency.linearRampToValueAtTime(2800, t + s + .35); filtro.frequency.linearRampToValueAtTime(900, t + s + dur);
+        osc(filtro, t + s, dur, 'sawtooth', f * k, f * k, .055, .08);
+      }
+    };
+    acorde(1.6, 2.4, [73.4, 146.8, 220, 293.7, 349.2]);
+    acorde(3.8, 1.7, [98, 196, 293.7, 392, 466.2]);
+    acorde(5.4, 4.6, [36.7, 73.4, 146.8, 220, 370, 440, 587.3, 740]);
+    // coro: voces sostenidas pasando por las resonancias de una «a»
+    for (const [frec, k] of [[750, 1], [1150, .6]]) {
+      const boca = ctx.createBiquadFilter();
+      boca.type = 'bandpass'; boca.frequency.value = frec; boca.Q.value = 5; boca.connect(p);
+      for (const f of [293.7, 370, 440, 587.3]) for (const d of [.992, 1.008]) osc(boca, t + 5.4, 4.4, 'sawtooth', f * d, f * d, .13 * k, .7);
+    }
+    // redoble que empuja hacia el remate
+    for (let s = 4.4, g = .08; s < 5.35; s += .07, g *= 1.13) soplo(p, t + s, .12, 'lowpass', 900, 120, .7, g, .004, marron);
+    return () => salida.gain.setTargetAtTime(0, ctx.currentTime, .12);
+  }
+
   return {
-    iniciar, ajustar, ambiente, paso, gemido, disparo, vehiculo, choque, peldano, SUCESOS,
+    presentacion, iniciar, ajustar,ambiente, paso, gemido, disparo, vehiculo, choque, peldano, SUCESOS,
     estallido: d => { const v = .3 + lejos(d); golpe(1100, .28, v); golpe(300, .45, v); for (let i = 0; ctx && i < 10; i++) soplo(efectos, ctx.currentTime + al(.02, .35), al(.02, .09), 'bandpass', al(300, 1400), 200, 5, v * al(.2, .7)); },
     carne: d => { const v = .15 + lejos(d) * .6; golpe(650, .16, v); if (ctx) soplo(efectos, ctx.currentTime + .03, .14, 'bandpass', al(900, 1500), 250, 4, v * .9, .02); },
     golpeSordo: d => golpe(220, .25, .1 + lejos(d) * .6),

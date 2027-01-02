@@ -255,6 +255,7 @@ function ir(nombre) {
   escalar();
   Fondo.oculto = enPartida;
   if (nombre === 'titulo') pintarContinuar();
+  if (nombre === 'intro') presentar();
   if (nombre === 'mapa') abrirPlano();
   if (nombre === 'arsenal') verArma(0);
   if (nombre === 'misiones') pintarRetos();
@@ -264,6 +265,25 @@ function ir(nombre) {
   else document.activeElement?.blur();
 }
 const foco = () => [...document.querySelectorAll('.screen.activa [data-nav]')];
+
+// ---------- Presentación del estudio ----------
+let finIntro, callarIntro;
+function presentar() {
+  // brasas que suben a partir del primer golpe
+  for (let i = 0; i < 60; i++) {
+    const c = document.createElement('i');
+    c.className = 'chispa';
+    c.style.cssText = `left:${Math.random() * 100}%;--x:${Math.random() * 300 - 150}px;animation-delay:${1.6 + Math.random() * 3}s`;
+    $('#intro').append(c);
+  }
+  $('#intro').classList.add('va');
+  callarIntro = Audio8.presentacion();
+  finIntro = setTimeout(() => ir('titulo'), 10200);
+}
+function saltarIntro() {
+  clearTimeout(finIntro); callarIntro();
+  ir('titulo');
+}
 function volver() {
   const destino = { equipo: 'dificultad', dificultad: 'titulo', creditos: 'titulo', online: 'titulo', mapa: origen, arsenal: origen, opciones: origen, misiones: origen, historia: prologo ? 'equipo' : origen, pausa: 'hud', muerte: 'titulo' }[actual];
   if (destino) { Audio8.mover(); ir(destino); }
@@ -292,6 +312,7 @@ document.addEventListener('mouseover', e => {
 document.addEventListener('focusin', e => { if (e.target.dataset.info) $('#info').textContent = e.target.dataset.info; });
 document.addEventListener('click', e => {
   Audio8.iniciar();
+  if (actual === 'intro') return saltarIntro();
   const b = e.target.closest('[data-nav]');
   if (!b) return;
   if (!b.classList.contains('fila')) Audio8.elegir();
@@ -355,6 +376,7 @@ function jugar(nombreZona, dif, estado, personaje = elegido, listo) {
 function tecla(k) {
   Audio8.iniciar();
   if (actual === 'hud') return;
+  if (actual === 'intro') return saltarIntro();
   const dir = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }[k];
   if (dir) return mover(...dir);
   if (k === 'Escape' || k === 'Backspace') return volver();

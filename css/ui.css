@@ -40,6 +40,39 @@ img { -webkit-user-drag: none; }
 .aviso h2 { font: 62px var(--titular); text-transform: uppercase; letter-spacing: 4px; }
 .aviso p { max-width: 800px; font-size: 27px; line-height: 1.6; color: var(--gris); }
 
+/* Presentación del estudio: los tiempos van a la par de Audio8.presentacion() */
+[data-screen="intro"] { background: #000; cursor: pointer; }
+[data-screen="intro"] ~ #grano { z-index: 1; }
+.intro { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; overflow: hidden; text-align: center; }
+.intro h2 { position: relative; font: 330px/1 var(--titular); letter-spacing: 14px; background: linear-gradient(105deg, #b9b29c 0 38%, #fff 47%, var(--amarillo) 53%, #b9b29c 66%) 0 0 / 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 45px rgba(242,194,0,.45)); }
+.intro h3 { position: relative; font: 110px/1 var(--titular); letter-spacing: 58px; margin-right: -58px; color: var(--amarillo); }
+.intro p { position: relative; margin-top: 70px; font-size: 40px; letter-spacing: 22px; margin-right: -22px; text-transform: uppercase; color: var(--hueso); }
+.intro small { position: absolute; right: 60px; bottom: 34px; font-size: 20px; color: var(--gris); }
+.intro i { position: absolute; pointer-events: none; }
+.intro .rayos { left: 50%; top: 50%; width: 2600px; height: 2600px; margin: -1300px; opacity: .5; background: repeating-conic-gradient(rgba(242,194,0,.16) 0 4deg, transparent 4deg 15deg); -webkit-mask: radial-gradient(circle, #000 0, transparent 48%); mask: radial-gradient(circle, #000 0, transparent 48%); }
+.intro .linea { left: 260px; right: 260px; top: 50%; height: 3px; background: linear-gradient(90deg, transparent, var(--amarillo), #fff, var(--amarillo), transparent); opacity: 0; }
+.intro .destello { inset: 0; background: #fff3c4; opacity: 0; }
+.intro.va { animation: temblor .6s 1.6s, temblor .8s 5.4s, adios 1s 9.2s forwards; }
+.va .linea { animation: linea 1.6s cubic-bezier(.7,0,1,.6) both, adios .6s 1.7s forwards; }
+.va h2 { animation: golpe .55s 1.6s cubic-bezier(.2,.9,.2,1) both, brillo 2.8s 2.3s both; }
+.va h3 { animation: abrir .9s 2.5s cubic-bezier(.2,.8,.2,1) both; }
+.va p { animation: subir 1.2s 3.8s both; }
+.va .rayos { animation: aparecer 1.2s 1.6s both, girar 30s linear infinite; }
+.va .destello { animation: destello .9s 1.6s ease-out, destello 1.4s 5.4s ease-out; }
+.intro .chispa { bottom: -12px; width: 7px; height: 7px; border-radius: 50%; background: #ffd75a; box-shadow: 0 0 14px 4px rgba(255,140,20,.8); opacity: 0; }
+.va .chispa { animation: subirChispa 3s linear infinite; }
+@keyframes subirChispa { 10% { opacity: 1 } to { opacity: 0; transform: translate(var(--x), -900px) scale(.3) } }
+@keyframes linea { from { opacity: 0; transform: scaleX(0) } 40% { opacity: 1 } to { opacity: 1; transform: scaleX(1) } }
+@keyframes golpe { from { opacity: 0; transform: scale(3.6); filter: blur(24px) } }
+@keyframes brillo { from { background-position: 100% 0 } to { background-position: 0 0 } }
+@keyframes abrir { from { opacity: 0; letter-spacing: 0; margin-right: 0 } }
+@keyframes subir { from { opacity: 0; transform: translateY(26px) } }
+@keyframes aparecer { from { opacity: 0 } }
+@keyframes girar { to { transform: rotate(360deg) } }
+@keyframes destello { from { opacity: .75 } to { opacity: 0 } }
+@keyframes temblor { 10%, 50% { transform: translate(-16px, 9px) } 30%, 70% { transform: translate(14px, -10px) } 90% { transform: translate(-4px, 3px) } }
+@keyframes adios { to { opacity: 0 } }
+
 /* Título */
 [data-screen="titulo"] { background: linear-gradient(90deg, rgba(5,5,4,.94) 0 26%, rgba(5,5,4,.6) 42%, transparent 62%); }
 .marca { position: absolute; left: 120px; top: 70px; }
@@ -196,9 +229,10 @@ img { -webkit-user-drag: none; }
 
 .guia { position: absolute; right: 60px; bottom: 34px; font-size: 20px; color: var(--gris); }
 .guia kbd { font: inherit; border: 1px solid var(--gris); border-radius: 4px; padding: 1px 9px; margin: 0 6px 0 22px; color: var(--hueso); }
-[data-screen="aviso"].activa ~ .guia, [data-screen="hud"].activa ~ .guia, [data-screen="mapa"].activa ~ .guia { display: none; }
+[data-screen="aviso"].activa ~ .guia, [data-screen="intro"].activa ~ .guia,[data-screen="hud"].activa ~ .guia, [data-screen="mapa"].activa ~ .guia { display: none; }
 
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; } }
+/* la presentación del estudio se anima siempre: sin movimiento no es más que un cartel */
+@media (prefers-reduced-motion: reduce) { *:not(.intro, .intro *), *::before, *::after { animation: none !important; } }
 
 /* ---------- Juego 3D ---------- */
 #juego { position: fixed; inset: 0; width: 100%; height: 100%; display: none; }
