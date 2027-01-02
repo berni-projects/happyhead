@@ -267,8 +267,10 @@ function ir(nombre) {
 const foco = () => [...document.querySelectorAll('.screen.activa [data-nav]')];
 
 // ---------- Presentación del estudio ----------
-let finIntro, callarIntro;
+const MINIMO_INTRO = 4000; // antes de esto no se puede saltar
+let finIntro, callarIntro, inicioIntro;
 function presentar() {
+  inicioIntro = performance.now();
   // brasas que suben a partir del primer golpe
   for (let i = 0; i < 60; i++) {
     const c = document.createElement('i');
@@ -281,6 +283,7 @@ function presentar() {
   finIntro = setTimeout(() => ir('titulo'), 10200);
 }
 function saltarIntro() {
+  if (performance.now() - inicioIntro < MINIMO_INTRO) return;
   clearTimeout(finIntro); callarIntro();
   ir('titulo');
 }
